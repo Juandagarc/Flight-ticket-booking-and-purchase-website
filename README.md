@@ -3,7 +3,7 @@
 Proyecto del Laboratorio de Software 2026-02 · Universidad Tecnológica de Pereira.
 Equipo: Juan David García Arce, Juan David Cortés, Diego Alejandro Ascencio. Docente y cliente: Cesar Augusto Jaramillo.
 
-Estado: **iteraciones 1 (HU-001 a HU-009) y 2 (HU-010 a HU-018) construidas y probadas**. El detalle de cada una y de cómo se probó cada criterio de aceptación está en [`docs/iteracion-1.md`](docs/iteracion-1.md) y [`docs/iteracion-2.md`](docs/iteracion-2.md).
+Estado: **las cuatro iteraciones construidas y probadas (HU-001 a HU-033)**. El detalle de cada una y de cómo se probó cada criterio de aceptación está en [`docs/iteracion-1.md`](docs/iteracion-1.md), [`docs/iteracion-2.md`](docs/iteracion-2.md), [`docs/iteracion-3.md`](docs/iteracion-3.md) y [`docs/iteracion-4.md`](docs/iteracion-4.md).
 
 ## Stack (Anexo B de los requisitos)
 
@@ -50,10 +50,13 @@ uv run python -m app.datos_demo --reiniciar  # borra todo y vuelve a cargar
 | Cliente con historial | `ana.lopez` | `Cliente2026` |
 | Cliente nuevo, sin saldo | `carlos.ruiz` | `Cliente2026` |
 
-Se crean 17 vuelos nacionales e internacionales, que quedan publicados en Noticias. `ana.lopez` tiene
-búsquedas, $10.000.000 cargados en el monedero, dos tarjetas y reservas en todos los estados:
+Se crean 20 vuelos nacionales e internacionales, que quedan publicados en Noticias; dos tienen
+promoción, uno ya salió (vuelos realizados) y dos están cancelados (uno ordinario y otro por fuerza
+mayor). `ana.lopez` está suscrita a noticias, tiene búsquedas, $10.000.000 cargados en el monedero,
+dos tarjetas, dos conversaciones con la administración (una respondida) y reservas en todos los estados:
 
-- compra de ida y vuelta con un menor;
+- compra de ida y vuelta con un menor, con el check-in de la ida hecho y una silla cambiada;
+- compra a San Andrés cuyo vuelo se canceló por huelga, pendiente de escoger reembolso o reprogramación;
 - compra internacional;
 - compra cancelada con reembolso;
 - reserva cancelada;
@@ -80,7 +83,7 @@ pnpm dev                    # API en :8000 (aplica migraciones) y web en :3000
 pnpm test                   # pytest de la API y Vitest de la web (vía Turborepo)
 pnpm lint && pnpm typecheck
 
-# Extremo a extremo: levanta la API y la web y recorre las 9 historias en Chromium.
+# Extremo a extremo: levanta la API y la web y recorre las 33 historias en Chromium.
 createdb tiquetes_e2e
 pnpm --filter @tiquetes/web build
 pnpm --filter @tiquetes/web e2e

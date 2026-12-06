@@ -74,3 +74,22 @@ describe("destino seguro tras iniciar sesión", () => {
     expect(destinoSeguro(undefined, "ROOT")).toBe("/admin");
   });
 });
+
+describe("iteraciones 3 y 4 · acceso por rol", () => {
+  it("causales, mensajes y vuelos realizados son del administrador", () => {
+    for (const ruta of ["/admin/causales", "/admin/mensajes/abc", "/admin/vuelos/realizados"]) {
+      expect(decidirAcceso(ruta, "ADMINISTRADOR")).toEqual({ tipo: "permitir" });
+      expect(decidirAcceso(ruta, "ROOT").tipo).toBe("redirigir");
+      expect(decidirAcceso(ruta, "CLIENTE").tipo).toBe("redirigir");
+    }
+  });
+
+  it("el check-in rápido no exige sesión", () => {
+    expect(decidirAcceso("/checkin", null)).toEqual({ tipo: "permitir" });
+  });
+
+  it("mensajes y notificaciones del cliente exigen sesión de cliente", () => {
+    expect(decidirAcceso("/cliente/mensajes", null).tipo).toBe("redirigir");
+    expect(decidirAcceso("/cliente/notificaciones", "CLIENTE")).toEqual({ tipo: "permitir" });
+  });
+});

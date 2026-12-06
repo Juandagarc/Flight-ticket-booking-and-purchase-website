@@ -19,22 +19,35 @@ const ESTADOS: Record<Vuelo["estado"], string> = {
 export default async function GestionVuelos({
   searchParams,
 }: {
-  searchParams: Promise<{ programado?: string; editado?: string }>;
+  searchParams: Promise<{ programado?: string; editado?: string; cancelado?: string; fuerza_mayor?: string }>;
 }) {
   const sesion = await exigirSesion("ADMINISTRADOR");
-  const { programado, editado } = await searchParams;
+  const { programado, editado, cancelado, fuerza_mayor } = await searchParams;
   const vuelos = await api<Vuelo[]>("/vuelos/gestion", { token: sesion.token });
 
   return (
     <div>
       <Encabezado titulo="Gestión de vuelos" bajada={`${vuelos.length} vuelos`}>
-        <Link href="/admin/vuelos/nuevo" className={botonClases()}>
-          Programar vuelo
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/vuelos/realizados" className={botonClases("secundario")}>
+            Vuelos realizados
+          </Link>
+          <Link href="/admin/vuelos/nuevo" className={botonClases()}>
+            Programar vuelo
+          </Link>
+        </div>
       </Encabezado>
       {programado ? (
         <div className="mb-4">
           <Aviso tipo="exito">Vuelo {programado} programado y publicado en Noticias.</Aviso>
+        </div>
+      ) : null}
+      {cancelado ? (
+        <div className="mb-4">
+          <Aviso tipo="exito">
+            Vuelo {cancelado} cancelado.
+            {fuerza_mayor ? " Avisamos a cada comprador para que escoja reembolso o reprogramación." : ""}
+          </Aviso>
         </div>
       ) : null}
       {editado ? (
@@ -77,16 +90,20 @@ export default async function GestionVuelos({
                     <span className={cx("rounded-full px-2 py-0.5 text-xs font-semibold", ESTADOS[v.estado])}>
                       {v.estado.toLowerCase()}
                     </span>
+                    {v.cancelacion ? (
+                      <span className="mt-1 block text-xs text-tinta-suave">
+                        {v.cancelacion.tipo === "FUERZA_MAYOR" ? `Fuerza mayor: ${v.cancelacion.causal}` : "Ordinaria"}
+                        {v.cancelacion.afectadas ? ` · ${v.cancelacion.pendientes} de ${v.cancelacion.afectadas} por decidir` : ""}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {v.editable ? (
+                    {v.estado === "PROGRAMADO" ? (
                       <Link href={`/admin/vuelos/${v.codigo}`} className="font-semibold text-cielo hover:underline">
-                        Editar
+                        {v.editable ? "Editar" : "Gestionar"}
                       </Link>
                     ) : (
-                      <span className="text-xs text-tinta-suave" title="Ya ocurrió, no está programado o tiene tiquetes vendidos">
-                        No editable
-                      </span>
+                      <span className="text-xs text-tinta-suave">—</span>
                     )}
                   </td>
                 </tr>

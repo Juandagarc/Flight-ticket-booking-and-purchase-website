@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.models import ActividadUsuario, Ciudad, ConversacionChatbot, MensajeChatbot, Rol, Usuario, Vuelo
-from app.services import recomendador
+from app.services import promociones, recomendador
 from app.services.vuelos import salida_local
 
 COLOMBIA = ZoneInfo("America/Bogota")
@@ -176,12 +176,23 @@ def _fechas(t: str, hoy: date) -> tuple[date | None, date | None]:
 
 
 def _sugerido(v: Vuelo, motivo: str | None = None) -> VueloSugerido:
+    from sqlalchemy.orm import object_session
+
+    db = object_session(v)
+    precios = (
+        [promociones.precio_vigente(db, v, c) for c in ("PRIMERA", "ECONOMICA")]
+        if db
+        else [
+            v.tarifa("PRIMERA"),
+            v.tarifa("ECONOMICA"),
+        ]
+    )
     return VueloSugerido(
         codigo=v.codigo,
         origen=v.ciudad_origen.nombre,
         destino=v.ciudad_destino.nombre,
         salida_local=salida_local(v),
-        precio_desde=float(min(v.tarifa("PRIMERA"), v.tarifa("ECONOMICA"))),
+        precio_desde=float(min(precios)),
         motivo=motivo,
     )
 

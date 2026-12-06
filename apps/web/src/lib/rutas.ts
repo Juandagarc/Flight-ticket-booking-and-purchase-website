@@ -47,7 +47,7 @@ export function decidirAcceso(rutaCompleta: string, rol: Rol | null): Decision {
     return rol === "ROOT" ? permitir : redirigir(inicioDeRol(rol));
   }
 
-  if (empieza("/admin/vuelos")) {
+  if (empieza("/admin/vuelos") || empieza("/admin/causales") || empieza("/admin/mensajes")) {
     if (!rol) return alLoginDesdeAqui();
     return rol === "ADMINISTRADOR" ? permitir : redirigir(inicioDeRol(rol));
   }
