@@ -77,3 +77,18 @@ def envejecer_reserva(db, codigo: str, horas: float = 25) -> None:
     )
     db.commit()
     db.expire_all()
+
+
+@pytest.fixture
+def comprar(client, cliente_headers, reservar, con_saldo):
+    """Reserva y paga con el monedero; devuelve el detalle de la compra."""
+
+    def _comprar(cuerpo: dict, headers: dict | None = None) -> dict:
+        h = headers or cliente_headers
+        con_saldo("20000000", h)
+        r = reservar(cuerpo, h)
+        pago = client.post("/pagos", json={"reservas": [r["codigo"]]}, headers=h)
+        assert pago.status_code == 201, pago.text
+        return client.get(f"/reservas/{r['codigo']}", headers=h).json()
+
+    return _comprar

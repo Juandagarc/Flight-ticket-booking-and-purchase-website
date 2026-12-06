@@ -29,6 +29,7 @@ from app.models import (
     Usuario,
     Vuelo,
 )
+from app.services import promociones
 from app.services.correo import Correo, obtener_enviador
 from app.services.monedero import TipoMovimiento, monedero_de, mover_saldo
 from app.services.vuelos import salida_local
@@ -262,7 +263,7 @@ def crear_reserva(
     )
     total = Decimal("0")
     for vuelo in vuelos:
-        precio = vuelo.tarifa(clase)
+        precio = promociones.precio_vigente(db, vuelo, clase, momento)
         for pasajero, silla in zip(registros, _sillas_libres(db, vuelo, clase, len(registros)), strict=True):
             reserva.tiquetes.append(
                 Tiquete(
@@ -356,7 +357,7 @@ def pagar(db: Session, cliente: Usuario, codigos: list[str]) -> Pago:
     return pago
 
 
-def enviar_codigos(reservas: list[Reserva]) -> None:
+def enviar_codigos(reservas: list[Reserva], motivo: str = "confirmada") -> None:
     """RF-19: el código de reserva llega por correo a cada viajero incluido."""
     enviador = obtener_enviador()
     for r in reservas:
@@ -377,7 +378,7 @@ def enviar_codigos(reservas: list[Reserva]) -> None:
                         para=correo,
                         asunto=f"Tu código de reserva {r.codigo}",
                         cuerpo=(
-                            f"Hola {p.nombres},\n\nTu compra quedó confirmada. Código de reserva: {r.codigo}\n\n"
+                            f"Hola {p.nombres},\n\nTu compra quedó {motivo}. Código de reserva: {r.codigo}\n\n"
                             + "\n".join(lineas)
                             + "\n\nCon este código puedes hacer el check-in y el cambio de silla.\n"
                         ),
@@ -419,6 +420,15 @@ def cancelar(db: Session, cliente: Usuario, codigo: str) -> Reserva:
         return reserva
 
     if reserva.estado == EstadoReserva.PAGADA:
+        from app.services.operacion import afectacion_de
+
+        afectacion = afectacion_de(db, reserva)
+        if afectacion and afectacion.decision == "PENDIENTE":
+            raise ErrorNegocio(
+                409,
+                "DECISION_PENDIENTE",
+                "La aerolínea canceló un vuelo de esta compra: escoge el reembolso o la reprogramación.",
+            )
         limite = limite_cancelacion(reserva)
         if limite is None or momento > limite:
             raise ErrorNegocio(

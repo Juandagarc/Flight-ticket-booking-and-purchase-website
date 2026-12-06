@@ -185,8 +185,12 @@ class VueloSalida(BaseModel):
     estado: str
     imagen_url: str
     tarifas: TarifasSalida
+    precios: TarifasSalida | None = Field(
+        default=None, description="Tarifas con la promoción vigente aplicada"
+    )
     disponibles: DisponibilidadSalida
     editable: bool
+    cancelacion: "CancelacionSalida | None" = None
 
 
 class ResultadoBusqueda(BaseModel):
@@ -283,6 +287,10 @@ class TiqueteSalida(BaseModel):
     precio: Decimal
     estado: str
     checkin: str
+    pasajero_registrado: bool = False
+    cambio_silla_usado: bool = False
+    puede_cambiar_silla: bool = False
+    puede_checkin: bool = False
 
 
 class TramoSalida(BaseModel):
@@ -313,6 +321,17 @@ class ReservaResumen(BaseModel):
     puede_pagar: bool
     puede_cancelar: bool
     limite_cancelacion: datetime | None
+    decision_pendiente: bool = False
+
+
+class AfectacionSalida(BaseModel):
+    vuelo_codigo: str
+    tipo: str
+    causal: str | None
+    fecha_cancelacion: datetime
+    decision: str
+    limite_decision: datetime
+    reserva_nueva: str | None = None
 
 
 class ReservaDetalle(ReservaResumen):
@@ -320,6 +339,9 @@ class ReservaDetalle(ReservaResumen):
     pago_fecha: datetime | None = None
     reembolso: Decimal | None = None
     reembolso_fecha: datetime | None = None
+    reembolso_motivo: str | None = None
+    afectacion: AfectacionSalida | None = None
+    reprogramada_desde: str | None = None
 
 
 class CarritoSalida(BaseModel):
@@ -399,3 +421,121 @@ class MonederoSalida(BaseModel):
 
 class AjusteSaldo(_Entrada):
     saldo: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+
+
+# --- Iteración 3 -----------------------------------------------------------------------
+
+
+class CancelacionSalida(BaseModel):
+    tipo: str
+    causal: str | None
+    fecha: datetime
+    observacion: str | None
+    afectadas: int = 0
+    pendientes: int = 0
+
+
+class PromocionNueva(_Entrada):
+    clase: Clase
+    tipo_descuento: Literal["PORCENTAJE", "VALOR_FIJO"]
+    valor: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
+    fecha_inicio: date
+    fecha_fin: date
+
+
+class PromocionSalida(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    vuelo_codigo: str
+    clase: str
+    tipo_descuento: str
+    valor: Decimal
+    fecha_inicio: datetime
+    fecha_fin: datetime
+    activa: bool
+    descripcion: str = ""
+    precio_promocion: Decimal = Decimal(0)
+    vigente: bool = False
+
+
+class CancelacionOrdinaria(_Entrada):
+    motivo: _texto(300)
+    sin_ventas: bool = False
+
+
+class CancelacionFuerzaMayor(_Entrada):
+    causal_id: int
+    observacion: Annotated[str | None, Field(default=None, max_length=300)] = None
+
+
+class CausalSalida(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nombre: str
+    descripcion: str | None
+    activa: bool
+    usos: int = 0
+
+
+class CausalNueva(_Entrada):
+    nombre: Annotated[str, Field(min_length=3, max_length=60)]
+    descripcion: Annotated[str | None, Field(default=None, max_length=200)] = None
+
+
+class CausalEdicion(_Entrada):
+    nombre: Annotated[str | None, Field(default=None, min_length=3, max_length=60)] = None
+    descripcion: Annotated[str | None, Field(default=None, max_length=200)] = None
+    activa: bool | None = None
+
+
+class AccesoCheckin(_Entrada):
+    """Datos del check-in rápido: código de reserva o documento, y el apellido del viajero."""
+
+    apellido: Annotated[str, Field(min_length=2, max_length=80)]
+    codigo: Annotated[str | None, Field(default=None, pattern=r"^[A-Za-z0-9]{6}$")] = None
+    documento: Annotated[str | None, Field(default=None, min_length=4, max_length=20)] = None
+
+
+class AccesoTiquete(AccesoCheckin):
+    tiquete_id: uuid.UUID
+
+
+class CambioSillaRapido(AccesoTiquete):
+    silla: int
+
+
+class SillaNueva(_Entrada):
+    silla: int
+
+
+class CheckinCompra(_Entrada):
+    vuelo_codigo: Annotated[str, Field(min_length=3, max_length=10)]
+
+
+class SillaMapaSalida(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    numero: int
+    fila: int
+    columna: str
+    posicion: str
+    clase: str
+    ocupada: bool
+    propia: bool
+
+
+class MapaSalida(BaseModel):
+    tiquete: TiqueteSalida
+    columnas: str
+    sillas: list[SillaMapaSalida]
+    motivo_no_disponible: str | None
+
+
+class ReprogramacionNueva(_Entrada):
+    vuelo_codigo: Annotated[str, Field(min_length=3, max_length=10)]
+
+
+VueloSalida.model_rebuild()
+ResultadoBusqueda.model_rebuild()

@@ -60,7 +60,7 @@ def reservas_al_dia(db: Session = Depends(get_db)) -> None:
     La tarea periódica de la API ya lo hace cada minuto; esto garantiza que ninguna consulta
     vea como ocupada una silla de una reserva que venció entre dos revisiones.
     """
-    from app.services.reservas import liberar_vencidas
+    from app.services.tareas import poner_al_dia
 
-    if liberar_vencidas(db):
+    if poner_al_dia(db):
         db.commit()

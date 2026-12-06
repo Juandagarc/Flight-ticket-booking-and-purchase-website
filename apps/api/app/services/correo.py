@@ -5,7 +5,7 @@ Las pruebas reemplazan el enviador con `usar_enviador()` para inspeccionar lo en
 
 import logging
 import smtplib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email.message import EmailMessage
 from typing import Protocol
 
@@ -19,6 +19,7 @@ class Correo:
     para: str
     asunto: str
     cuerpo: str
+    adjuntos: list[tuple[str, bytes]] = field(default_factory=list)  # (nombre, PDF)
 
 
 class Enviador(Protocol):
@@ -27,7 +28,14 @@ class Enviador(Protocol):
 
 class EnviadorLog:
     def enviar(self, correo: Correo) -> None:
-        log.info("Correo a %s · %s\n%s", correo.para, correo.asunto, correo.cuerpo)
+        adjuntos = ", ".join(nombre for nombre, _ in correo.adjuntos)
+        log.info(
+            "Correo a %s · %s%s\n%s",
+            correo.para,
+            correo.asunto,
+            f" [{adjuntos}]" if adjuntos else "",
+            correo.cuerpo,
+        )
 
 
 class EnviadorSmtp:
@@ -38,6 +46,8 @@ class EnviadorSmtp:
         msg["To"] = correo.para
         msg["Subject"] = correo.asunto
         msg.set_content(correo.cuerpo)
+        for nombre, datos in correo.adjuntos:
+            msg.add_attachment(datos, maintype="application", subtype="pdf", filename=nombre)
         with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=10) as smtp:
             if s.smtp_tls:
                 smtp.starttls()
