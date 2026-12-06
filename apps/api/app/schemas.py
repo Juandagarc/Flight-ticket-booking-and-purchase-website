@@ -537,5 +537,101 @@ class ReprogramacionNueva(_Entrada):
     vuelo_codigo: Annotated[str, Field(min_length=3, max_length=10)]
 
 
+# --- Iteración 4 -----------------------------------------------------------------------
+
+
+class SuscripcionSalida(BaseModel):
+    activa: bool
+    fecha_alta: datetime | None
+    puede_suscribirse: bool
+    motivo: str | None = None
+
+
+class NotificacionSalida(BaseModel):
+    id: uuid.UUID
+    titulo: str
+    tipo: str
+    vuelo_codigo: str
+    precio_unitario: Decimal
+    fecha: datetime
+    leida: bool
+
+
+class BandejaNotificaciones(BaseModel):
+    sin_leer: int
+    notificaciones: list[NotificacionSalida]
+
+
+class MensajeNuevo(_Entrada):
+    texto: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class ConversacionNueva(MensajeNuevo):
+    asunto: Annotated[str, Field(min_length=3, max_length=150)]
+
+
+class MensajeSalida(BaseModel):
+    id: uuid.UUID
+    texto: str
+    fecha: datetime
+    autor: str
+    de_administracion: bool
+    leido: bool
+
+
+class ConversacionResumen(BaseModel):
+    id: uuid.UUID
+    asunto: str
+    cliente: str
+    fecha_inicio: datetime
+    ultimo_mensaje: str
+    fecha_ultimo: datetime
+    sin_responder: bool
+    sin_leer: int
+
+
+class ConversacionDetalle(ConversacionResumen):
+    mensajes: list[MensajeSalida]
+
+
+class RecomendacionSalida(BaseModel):
+    vuelo: VueloSalida
+    motivo: str
+    puntaje: float
+
+
+class ChatbotEntrada(_Entrada):
+    sesion_id: Annotated[str, Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
+    texto: Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class AccionChatbot(BaseModel):
+    etiqueta: str
+    url: str
+
+
+class VueloChatbot(BaseModel):
+    codigo: str
+    origen: str
+    destino: str
+    salida_local: datetime
+    precio_desde: float
+    motivo: str | None = None
+
+
+class MensajeChatbotSalida(BaseModel):
+    emisor: str
+    texto: str
+    fecha: datetime
+    acciones: list[AccionChatbot] = []
+    vuelos: list[VueloChatbot] = []
+
+
+class ChatbotSalida(BaseModel):
+    contexto: str
+    mensajes: list[MensajeChatbotSalida]
+
+
 VueloSalida.model_rebuild()
 ResultadoBusqueda.model_rebuild()
+RecomendacionSalida.model_rebuild()

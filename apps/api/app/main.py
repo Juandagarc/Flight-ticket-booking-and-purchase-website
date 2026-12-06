@@ -11,13 +11,16 @@ from app.config import get_settings
 from app.errores import ErrorNegocio, manejar_error_negocio, manejar_validacion
 from app.routers import (
     administradores,
+    asistente,
     auth,
     carrito,
     causales,
     checkin,
+    mensajes,
     monedero,
     noticias,
     reservas,
+    suscripcion,
     usuarios,
     vuelos,
 )
@@ -90,6 +93,9 @@ def crear_app() -> FastAPI:
         monedero,
         causales,
         checkin,
+        suscripcion,
+        mensajes,
+        asistente,
     ):
         app.include_router(r.router)
 

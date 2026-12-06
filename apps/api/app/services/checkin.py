@@ -142,7 +142,7 @@ def _texto_pdf(s: str) -> str:
 
 def pasabordo_pdf(tiquete: Tiquete, silla: Silla, checkin: Checkin) -> bytes:
     v, p = tiquete.vuelo, tiquete.pasajero
-    pdf = FPDF(orientation="L", format="A5")
+    pdf = FPDF(orientation="L", format=(148, 210))  # A5 horizontal
     pdf.set_auto_page_break(False)
     pdf.add_page()
     pdf.set_fill_color(29, 78, 216)
