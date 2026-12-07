@@ -1,9 +1,10 @@
 """HU-022 Promociones (CU-09)."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import text
 
+from app.services.promociones import COLOMBIA
 from tests.ayudas_compras import reserva, viajero
 from tests.conftest import manana
 
@@ -13,7 +14,7 @@ def _promo(**cambios) -> dict:
         "clase": "ECONOMICA",
         "tipo_descuento": "PORCENTAJE",
         "valor": "25",
-        "fecha_inicio": datetime.now(UTC).date().isoformat(),
+        "fecha_inicio": datetime.now(COLOMBIA).date().isoformat(),
         "fecha_fin": manana(5),
     }
     datos.update(cambios)
