@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 
+import { fechaColombia } from "@/lib/fechas";
 import type { Ciudad, EstadoFormulario } from "@/lib/tipos";
 
 import { BotonEnviar } from "./BotonEnviar";
@@ -110,6 +111,8 @@ export function FormularioVuelo({
           etiqueta="Fecha de salida"
           nombre="fecha_salida"
           type="date"
+          min={fechaColombia()}
+          max={fechaColombia({ dias: 366 })}
           defaultValue={valores.fecha_salida}
           error={campos.fecha_salida}
           required

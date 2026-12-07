@@ -38,14 +38,16 @@ BOGOTA = ZoneInfo("America/Bogota")
 log = logging.getLogger("datos_demo")
 
 
-def _perfil(documento, nombres, apellidos, nacimiento, genero, correo, ciudad="Pereira"):
+def _perfil(
+    documento, nombres, apellidos, nacimiento, genero, correo, ciudad="Pereira", departamento="Risaralda"
+):
     return {
         "documento": documento,
         "tipo_documento": "CEDULA",
         "nombres": nombres,
         "apellidos": apellidos,
         "fecha_nacimiento": nacimiento,
-        "lugar_nacimiento": ciudad,
+        "lugar_nacimiento": f"{ciudad}, {departamento}",
         "direccion_facturacion": f"Calle 19 # 8-34, {ciudad}",
         "genero": genero,
         "correo": correo,
@@ -61,6 +63,7 @@ CARLOS = _perfil(
     "MASCULINO",
     "carlos.ruiz@correo.com",
     "Armenia",
+    "Quindío",
 )
 
 

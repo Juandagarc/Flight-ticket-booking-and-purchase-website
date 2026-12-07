@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { reservar } from "@/acciones/compras";
+import { fechaColombia } from "@/lib/fechas";
 import * as f from "@/lib/formato";
 import type { Clase, EstadoFormulario, Perfil, Vuelo } from "@/lib/tipos";
 
@@ -48,6 +49,8 @@ function Viajero({
           etiqueta="Fecha de nacimiento"
           nombre={n("fecha_nacimiento")}
           type="date"
+          min={fechaColombia({ anios: -120 })}
+          max={fechaColombia({ dias: -1 })}
           defaultValue={v("fecha_nacimiento")}
           error={campos[n("fecha_nacimiento")]}
           required

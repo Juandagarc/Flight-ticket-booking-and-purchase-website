@@ -37,6 +37,8 @@ _MENSAJES = {
     "time_parsing": "La hora no es válida.",
     "decimal_parsing": "Debe ser un número.",
     "greater_than": "Debe ser mayor que cero.",
+    "less_than_equal": "El valor supera el máximo permitido.",
+    "string_type": "El valor no es válido.",
     "extra_forbidden": "Este dato no se puede modificar.",
     "int_parsing": "Debe ser un número entero.",
 }
@@ -54,8 +56,15 @@ async def manejar_validacion(_: Request, exc: RequestValidationError):
         loc = [str(p) for p in err.get("loc", []) if p not in ("body", "query", "path")]
         campo = ".".join(loc) or "solicitud"
         tipo = err.get("type", "")
-        if tipo == "missing" or tipo == "string_too_short":
-            mensaje = _MENSAJES[tipo]
+        texto_error = str(err.get("ctx", {}).get("error", ""))
+        if tipo == "value_error" and ":" in texto_error and texto_error.split(":", 1)[0].isidentifier():
+            # Errores de validación entre campos: "campo:mensaje" apunta al campo afectado.
+            sub, mensaje = texto_error.split(":", 1)
+            campo = ".".join([*loc, sub])
+        elif tipo == "missing" or (tipo == "string_too_short" and not str(err.get("input", "")).strip()):
+            mensaje = _MENSAJES["missing"]
+        elif tipo == "string_too_short":
+            mensaje = "El valor es demasiado corto."
         elif campo in _MENSAJES_CAMPO and tipo not in ("extra_forbidden",):
             mensaje = _MENSAJES_CAMPO[campo]
         elif tipo == "value_error" and err.get("ctx", {}).get("error"):

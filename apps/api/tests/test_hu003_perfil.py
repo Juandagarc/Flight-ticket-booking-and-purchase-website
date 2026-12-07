@@ -6,7 +6,7 @@ EDITABLES = {
     "nombres": "Ana Lucía",
     "apellidos": "López Restrepo",
     "fecha_nacimiento": "1995-04-12",
-    "lugar_nacimiento": "Manizales",
+    "lugar_nacimiento": "manizales",
     "direccion_facturacion": "Carrera 7 # 19-40, Pereira",
     "genero": "FEMENINO",
     "correo": "ana.lucia@example.com",
@@ -26,7 +26,7 @@ def test_cambios_validos_quedan_guardados_al_volver_a_ingresar(client, cliente_h
     headers = login(client, "analopez", "clave-segura")
     perfil = client.get("/usuarios/me/perfil", headers=headers).json()
     assert perfil["nombres"] == "Ana Lucía"
-    assert perfil["lugar_nacimiento"] == "Manizales"
+    assert perfil["lugar_nacimiento"] == "Manizales, Caldas"
     assert perfil["correo"] == "ana.lucia@example.com"
     assert perfil["documento"] == "1088123456"
 

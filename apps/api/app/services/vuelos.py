@@ -39,6 +39,9 @@ def salida_utc(origen: Ciudad, fecha: date, hora: time) -> datetime:
     return local.astimezone(UTC)
 
 
+MAXIMO_DIAS_PROGRAMACION = 366
+
+
 def llegada_local(salida: datetime, minutos: int, destino: Ciudad) -> datetime:
     """RF-02: fecha y hora de llegada en la hora local del destino (sin zona, como en la tabla)."""
     llegada = salida.astimezone(UTC) + timedelta(minutes=minutos)
@@ -154,6 +157,13 @@ def calcular_ruta(db: Session, origen: str, destino: str, fecha: date, hora: tim
     if salida <= datetime.now(UTC):
         raise ErrorNegocio(
             422, "SALIDA_EN_EL_PASADO", "La fecha y hora de salida deben ser futuras.", "fecha_salida"
+        )
+    if salida > datetime.now(UTC) + timedelta(days=MAXIMO_DIAS_PROGRAMACION):
+        raise ErrorNegocio(
+            422,
+            "SALIDA_MUY_LEJANA",
+            "Los vuelos se programan con máximo un año de anticipación.",
+            "fecha_salida",
         )
     minutos = duracion_minutos(c_origen, c_destino)
     return Ruta(c_origen, c_destino, tipo, salida, minutos, llegada_local(salida, minutos, c_destino))
