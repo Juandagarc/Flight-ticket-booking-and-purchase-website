@@ -1,14 +1,14 @@
 # Despliegue en Coolify (air.juandagarc.com).
 # Coolify pone el dominio y el HTTPS delante del servicio `web`; la API y la base solo se ven por
-# la red interna. Variables que se definen en Coolify: POSTGRES_PASSWORD, JWT_SECRET, ROOT_PASSWORD
-# y, opcionalmente, DATOS_DEMO y SMTP_*.
+# la red interna. Las claves las genera Coolify (variables SERVICE_PASSWORD_* y SERVICE_BASE64_*) y se
+# consultan en la pestaña «Environment Variables» del recurso. Opcionales: DATOS_DEMO y SMTP_*.
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
       POSTGRES_DB: tiquetes
     volumes:
       - datos:/var/lib/postgresql/data
@@ -22,9 +22,9 @@ services:
     build: ./apps/api
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/tiquetes
-      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET}
-      ROOT_PASSWORD: ${ROOT_PASSWORD:?Falta ROOT_PASSWORD}
+      DATABASE_URL: postgresql+psycopg://postgres:${SERVICE_PASSWORD_POSTGRES}@db:5432/tiquetes
+      JWT_SECRET: ${SERVICE_BASE64_64_JWT}
+      ROOT_PASSWORD: ${SERVICE_PASSWORD_ROOT}
       DATOS_DEMO: ${DATOS_DEMO:-1}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
