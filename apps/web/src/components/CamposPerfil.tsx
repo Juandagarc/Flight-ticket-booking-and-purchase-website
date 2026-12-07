@@ -30,7 +30,7 @@ export function CamposPerfil({
             nombre="documento"
             defaultValue={v("documento")}
             error={campos.documento}
-            ayuda="Solo letras y números, sin puntos ni espacios."
+            ayuda="Cédula: solo números. Pasaporte: letras y números. Sin puntos ni espacios."
             required
           />
         </div>
