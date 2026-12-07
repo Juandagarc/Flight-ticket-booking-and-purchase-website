@@ -55,6 +55,16 @@ def _nacimiento_adulto(v: date) -> date:
     return v
 
 
+def _texto_con_letras(minimo: int):
+    def _validar(v: str) -> str:
+        v = " ".join(v.split())
+        if sum(c.isalpha() for c in v) < minimo:
+            raise ValueError(f"Escribe un texto con sentido (al menos {minimo} letras).")
+        return v
+
+    return AfterValidator(_validar)
+
+
 _LETRAS_NOMBRE = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñÀ-ÖØ-öø-ÿ][A-Za-zÁÉÍÓÚÜÑáéíóúüñÀ-ÖØ-öø-ÿ' .-]*$")
 
 
@@ -222,6 +232,12 @@ class VueloNuevo(_Entrada):
     tarifa_economica: Dinero
     imagen_url: ImagenUrl = None
 
+    @model_validator(mode="after")
+    def _primera_mas_cara(self):
+        if self.tarifa_primera <= self.tarifa_economica:
+            raise ValueError("tarifa_primera:La tarifa de primera clase debe ser mayor que la económica.")
+        return self
+
 
 class VueloEdicion(_Entrada):
     """Edición parcial (RF-08): fecha, hora, ruta o tarifas. El código no se edita."""
@@ -304,7 +320,23 @@ class ActividadSalida(BaseModel):
 # --- Iteración 2: reserva, compra y monedero ---------------------------------------
 
 Clase = Literal["PRIMERA", "ECONOMICA"]
-Telefono = Annotated[str, Field(pattern=r"^\+?[0-9][0-9 ]{6,18}$")]
+
+
+def _telefono(v: str) -> str:
+    digitos = v.replace(" ", "").replace("-", "")
+    if digitos.startswith("+"):
+        valido = digitos[1:].isdigit() and 8 <= len(digitos) - 1 <= 15 and not digitos.startswith("+0")
+    else:
+        # Colombia: celulares de 10 dígitos que empiezan por 3 y fijos de 10 que empiezan por 60.
+        valido = digitos.isdigit() and len(digitos) == 10 and (digitos[0] == "3" or digitos[:2] == "60")
+    if not valido or len(set(digitos.lstrip("+"))) == 1:
+        raise ValueError(
+            "Escribe un celular de 10 dígitos (3xx…), un fijo (60x…) o un número internacional con +."
+        )
+    return v
+
+
+Telefono = Annotated[str, Field(min_length=7, max_length=20), AfterValidator(_telefono)]
 
 
 class PasajeroEntrada(_Entrada):
@@ -423,6 +455,20 @@ class PagoSalida(BaseModel):
     saldo: Decimal
 
 
+def franquicia_de(numero: str) -> str | None:
+    """Franquicia según el prefijo (IIN) y la longitud del número."""
+    n, largo = numero, len(numero)
+    if n.startswith("4") and largo in (13, 16, 19):
+        return "VISA"
+    if (51 <= int(n[:2]) <= 55 or 2221 <= int(n[:4]) <= 2720) and largo == 16:
+        return "MASTERCARD"
+    if n[:2] in ("34", "37") and largo == 15:
+        return "AMERICAN EXPRESS"
+    if (n[:2] in ("36", "38", "39") or 300 <= int(n[:3]) <= 305) and largo in (14, 16):
+        return "DINERS"
+    return None
+
+
 class TarjetaNueva(_Entrada):
     tipo: Literal["CREDITO", "DEBITO"]
     franquicia: Literal["VISA", "MASTERCARD", "AMERICAN EXPRESS", "DINERS"]
@@ -456,6 +502,12 @@ class TarjetaNueva(_Entrada):
         if anio > hoy.year + 20:
             raise ValueError("La fecha de vencimiento no es válida.")
         return v
+
+    @model_validator(mode="after")
+    def _franquicia_del_numero(self):
+        if franquicia_de(self.numero) != self.franquicia:
+            raise ValueError("franquicia:El número de la tarjeta no corresponde a la franquicia escogida.")
+        return self
 
 
 class TarjetaSalida(BaseModel):
@@ -527,13 +579,18 @@ class PromocionSalida(BaseModel):
 
 
 class CancelacionOrdinaria(_Entrada):
-    motivo: _texto(300)
+    motivo: Annotated[str, Field(min_length=1, max_length=300), _texto_con_letras(5)]
     sin_ventas: bool = False
 
 
 class CancelacionFuerzaMayor(_Entrada):
-    causal_id: int
+    causal_id: Annotated[int, Field(ge=1, le=32767)]
     observacion: Annotated[str | None, Field(default=None, max_length=300)] = None
+
+    @field_validator("observacion")
+    @classmethod
+    def _vacia_es_nula(cls, v: str | None) -> str | None:
+        return " ".join(v.split()) or None if v else None
 
 
 class CausalSalida(BaseModel):
@@ -547,12 +604,14 @@ class CausalSalida(BaseModel):
 
 
 class CausalNueva(_Entrada):
-    nombre: Annotated[str, Field(min_length=3, max_length=60)]
+    nombre: Annotated[str, Field(min_length=3, max_length=60), _texto_con_letras(3)]
     descripcion: Annotated[str | None, Field(default=None, max_length=200)] = None
 
 
 class CausalEdicion(_Entrada):
-    nombre: Annotated[str | None, Field(default=None, min_length=3, max_length=60)] = None
+    nombre: Annotated[str | None, Field(default=None, min_length=3, max_length=60), _texto_con_letras(3)] = (
+        None
+    )
     descripcion: Annotated[str | None, Field(default=None, max_length=200)] = None
     activa: bool | None = None
 
@@ -570,11 +629,11 @@ class AccesoTiquete(AccesoCheckin):
 
 
 class CambioSillaRapido(AccesoTiquete):
-    silla: int
+    silla: Annotated[int, Field(ge=1, le=999)]
 
 
 class SillaNueva(_Entrada):
-    silla: int
+    silla: Annotated[int, Field(ge=1, le=999)]
 
 
 class CheckinCompra(_Entrada):
@@ -634,7 +693,7 @@ class MensajeNuevo(_Entrada):
 
 
 class ConversacionNueva(MensajeNuevo):
-    asunto: Annotated[str, Field(min_length=3, max_length=150)]
+    asunto: Annotated[str, Field(min_length=3, max_length=150), _texto_con_letras(3)]
 
 
 class MensajeSalida(BaseModel):

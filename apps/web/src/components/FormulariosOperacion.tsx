@@ -10,6 +10,7 @@ import {
   editarCausal,
 } from "@/acciones/operacion";
 import { escogerReembolso, escribirMensaje, reprogramar, responderMensaje } from "@/acciones/viaje";
+import { fechaColombia } from "@/lib/fechas";
 import type { Causal, EstadoFormulario } from "@/lib/tipos";
 
 import { BotonEnviar } from "./BotonEnviar";
@@ -42,8 +43,8 @@ export function FormularioPromocion({ codigo }: { codigo: string }) {
         <Campo etiqueta="Valor" nombre="valor" inputMode="numeric" defaultValue={v.valor} error={c.valor} ayuda="Porcentaje (1 a 99) o pesos, según el descuento" required />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Campo etiqueta="Desde" nombre="fecha_inicio" type="date" defaultValue={v.fecha_inicio ?? hoy()} error={c.fecha_inicio} required />
-        <Campo etiqueta="Hasta" nombre="fecha_fin" type="date" defaultValue={v.fecha_fin} error={c.fecha_fin} required />
+        <Campo etiqueta="Desde" nombre="fecha_inicio" type="date" min={fechaColombia()} max={fechaColombia({ dias: 366 })} defaultValue={v.fecha_inicio ?? hoy()} error={c.fecha_inicio} required />
+        <Campo etiqueta="Hasta" nombre="fecha_fin" type="date" min={fechaColombia()} max={fechaColombia({ dias: 366 })} defaultValue={v.fecha_fin} error={c.fecha_fin} required />
       </div>
       <p className="text-xs text-tinta-suave">Aplica solo a los cupos disponibles: quien ya compró conserva su precio.</p>
       <BotonEnviar className="self-end" pendiente="Aplicando…">Aplicar promoción</BotonEnviar>

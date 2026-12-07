@@ -1,3 +1,4 @@
+import { fechaColombia } from "@/lib/fechas";
 import type { Ciudad } from "@/lib/tipos";
 
 import { Campo, Seleccion } from "./ui";
@@ -57,11 +58,13 @@ export function FormularioBusqueda({
         <Seleccion etiqueta="Destino" nombre="destino" defaultValue={criterios.destino ?? ""}>
           <OpcionesCiudades ciudades={ciudades} />
         </Seleccion>
-        <Campo etiqueta="Desde" nombre="fecha_desde" type="date" defaultValue={criterios.fecha_desde} />
+        <Campo etiqueta="Desde" nombre="fecha_desde" type="date" min={fechaColombia()} max={fechaColombia({ dias: 366 })} defaultValue={criterios.fecha_desde} />
         <Campo
           etiqueta="Hasta"
           nombre="fecha_hasta"
           type="date"
+          min={fechaColombia()}
+          max={fechaColombia({ dias: 366 })}
           defaultValue={criterios.fecha_hasta}
           error={errores.fecha_hasta}
         />

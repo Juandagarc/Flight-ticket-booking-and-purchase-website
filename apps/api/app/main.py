@@ -5,10 +5,17 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import DataError
 
 from app import bootstrap
 from app.config import get_settings
-from app.errores import ErrorNegocio, manejar_error_negocio, manejar_validacion
+from app.errores import (
+    ErrorNegocio,
+    RechazarCaracterNulo,
+    manejar_dato_fuera_de_rango,
+    manejar_error_negocio,
+    manejar_validacion,
+)
 from app.routers import (
     administradores,
     asistente,
@@ -81,6 +88,8 @@ def crear_app() -> FastAPI:
     )
     app.add_exception_handler(ErrorNegocio, manejar_error_negocio)
     app.add_exception_handler(RequestValidationError, manejar_validacion)
+    app.add_exception_handler(DataError, manejar_dato_fuera_de_rango)
+    app.add_middleware(RechazarCaracterNulo)
 
     for r in (
         auth,
