@@ -3,6 +3,7 @@
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 
 class ErrorNegocio(Exception):
@@ -73,3 +74,45 @@ async def manejar_validacion(_: Request, exc: RequestValidationError):
             mensaje = _MENSAJES.get(tipo, err.get("msg", "Dato inválido."))
         campos.append({"campo": campo, "mensaje": mensaje})
     return _respuesta(422, "DATOS_INVALIDOS", "Revisa los datos marcados.", campos)
+
+
+async def manejar_dato_fuera_de_rango(_: Request, exc: DataError):
+    """Último resguardo: un valor que la base no puede guardar (fuera de rango, carácter nulo)
+    es un dato inválido del usuario, no una falla del servidor."""
+    return _respuesta(422, "DATOS_INVALIDOS", "Uno de los datos enviados no es válido.")
+
+
+class RechazarCaracterNulo:
+    """Rechaza solicitudes con el carácter nulo (%00) en la ruta, la consulta o el cuerpo:
+    PostgreSQL no lo admite en textos."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        crudo = scope.get("raw_path", b"") + b"?" + scope.get("query_string", b"")
+        if b"\x00" in crudo or b"%00" in crudo.lower() or "\x00" in scope.get("path", ""):
+            return await _responder_nulo(scope, receive, send)
+
+        cuerpo = b""
+        mas = True
+        mensajes = []
+        while mas:
+            mensaje = await receive()
+            mensajes.append(mensaje)
+            cuerpo += mensaje.get("body", b"")
+            mas = mensaje.get("more_body", False)
+        if b"\x00" in cuerpo or b"\\u0000" in cuerpo:
+            return await _responder_nulo(scope, receive, send)
+
+        async def repetir():
+            return mensajes.pop(0) if mensajes else {"type": "http.request", "body": b"", "more_body": False}
+
+        return await self.app(scope, repetir, send)
+
+
+async def _responder_nulo(scope, receive, send):
+    respuesta = _respuesta(400, "DATOS_INVALIDOS", "La solicitud contiene caracteres no permitidos.")
+    await respuesta(scope, receive, send)

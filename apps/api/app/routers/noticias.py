@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.errores import ErrorNegocio
 from app.models import Noticia, Vuelo
 from app.schemas import CiudadCorta, NoticiaSalida
 from app.services.vuelos import salida_local
@@ -29,6 +30,8 @@ def listar_noticias(tipo: str | None = None, limite: int = 50, db: Session = Dep
         .limit(min(max(limite, 1), 100))
     )
     if tipo:
+        if tipo.upper() not in ("NUEVO_VUELO", "PROMOCION"):
+            raise ErrorNegocio(422, "FILTRO_INVALIDO", "Tipo de noticia no válido.", "tipo")
         consulta = consulta.where(Noticia.tipo == tipo.upper())
     return [
         NoticiaSalida(

@@ -1,6 +1,8 @@
 """HU-025 Gestión de causales de fuerza mayor (CU-12). Las causales son parametrizables (RF-50)."""
 
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -60,7 +62,7 @@ def crear(datos: CausalNueva, _: Usuario = Depends(requiere_administrador), db: 
 
 @router.put("/{causal_id}", response_model=CausalSalida)
 def editar(
-    causal_id: int,
+    causal_id: Annotated[int, Path(ge=1, le=32767)],
     datos: CausalEdicion,
     _: Usuario = Depends(requiere_administrador),
     db: Session = Depends(get_db),

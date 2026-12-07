@@ -133,6 +133,7 @@ export function FormularioVuelo({
           nombre="tarifa_primera"
           type="number"
           min={1}
+          max={50000000}
           step={1}
           inputMode="numeric"
           defaultValue={valores.tarifa_primera}
@@ -144,6 +145,7 @@ export function FormularioVuelo({
           nombre="tarifa_economica"
           type="number"
           min={1}
+          max={50000000}
           step={1}
           inputMode="numeric"
           defaultValue={valores.tarifa_economica}

@@ -10,6 +10,7 @@ from app.errores import ErrorNegocio
 from app.models import Rol, Usuario
 from app.schemas import AdministradorNuevo, AdministradorSalida
 from app.security import cifrar_contrasena
+from app.services.cuentas import usuario_existente
 
 router = APIRouter(prefix="/administradores", tags=["Administradores"])
 
@@ -27,7 +28,7 @@ def crear_administrador(
     _: Usuario = Depends(requiere_root),
     db: Session = Depends(get_db),
 ):
-    if db.scalar(select(Usuario).where(Usuario.nombre_usuario == datos.nombre_usuario)):
+    if usuario_existente(db, datos.nombre_usuario):
         raise ErrorNegocio(409, "USUARIO_EN_USO", "Ya existe una cuenta con ese usuario.", "nombre_usuario")
     admin = Usuario(
         nombre_usuario=datos.nombre_usuario,

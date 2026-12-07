@@ -31,7 +31,9 @@ def test_imagen_de_usuario_es_opcional(client):
     assert con.json()["perfil"]["imagen_url"] == "https://img.example/ana.png"
     sin = client.post(
         "/auth/registro",
-        json=datos_cliente(documento="AB123456", tipo_documento="PASAPORTE", nombre_usuario="otro"),
+        json=datos_cliente(
+            documento="AB123456", tipo_documento="PASAPORTE", nombre_usuario="otro", correo="otro@example.com"
+        ),
     )
     assert sin.status_code == 201
     assert sin.json()["perfil"]["imagen_url"] is None

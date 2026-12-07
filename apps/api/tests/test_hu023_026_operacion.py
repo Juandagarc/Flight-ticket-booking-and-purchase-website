@@ -39,7 +39,11 @@ def test_vuelo_sin_ventas_queda_registrado_como_tal(client, admin_headers, vuelo
 
 def test_con_tiquetes_vendidos_no_procede_la_ordinaria(client, admin_headers, comprar, vuelo):
     comprar(reserva(vuelo["codigo"], viajero("AAA1111")))
-    r = client.post(f"/vuelos/{vuelo['codigo']}/cancelar", json={"motivo": "x"}, headers=admin_headers)
+    r = client.post(
+        f"/vuelos/{vuelo['codigo']}/cancelar",
+        json={"motivo": "Mantenimiento de la aeronave"},
+        headers=admin_headers,
+    )
     assert r.status_code == 409 and r.json()["detail"]["codigo"] == "VUELO_CON_VENTAS"
 
 
@@ -54,7 +58,11 @@ def test_reservas_sin_pagar_se_cancelan_con_el_vuelo(
 
 def test_vuelo_salido_no_se_cancela(client, db, admin_headers, vuelo):
     mover_salida(db, vuelo["codigo"], -1)
-    r = client.post(f"/vuelos/{vuelo['codigo']}/cancelar", json={"motivo": "x"}, headers=admin_headers)
+    r = client.post(
+        f"/vuelos/{vuelo['codigo']}/cancelar",
+        json={"motivo": "Mantenimiento de la aeronave"},
+        headers=admin_headers,
+    )
     assert r.status_code == 409
 
 
@@ -100,7 +108,11 @@ def test_solo_se_ofrecen_causales_activas(client, admin_headers, vuelo):
 
 
 def test_cancelar_es_solo_del_administrador(client, cliente_headers, vuelo):
-    r = client.post(f"/vuelos/{vuelo['codigo']}/cancelar", json={"motivo": "x"}, headers=cliente_headers)
+    r = client.post(
+        f"/vuelos/{vuelo['codigo']}/cancelar",
+        json={"motivo": "Mantenimiento de la aeronave"},
+        headers=cliente_headers,
+    )
     assert r.status_code == 403
 
 
@@ -177,7 +189,9 @@ def test_realizado_no_admite_edicion_cancelacion_ni_ventas(client, db, admin_hea
     )
     assert (
         client.post(
-            f"/vuelos/{vuelo['codigo']}/cancelar", json={"motivo": "x"}, headers=admin_headers
+            f"/vuelos/{vuelo['codigo']}/cancelar",
+            json={"motivo": "Mantenimiento de la aeronave"},
+            headers=admin_headers,
         ).status_code
         == 409
     )

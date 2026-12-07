@@ -16,6 +16,7 @@ from app.schemas import (
     PerfilSalida,
 )
 from app.security import cifrar_contrasena, verificar_contrasena
+from app.services.cuentas import correo_libre
 
 router = APIRouter(prefix="/usuarios/me", tags=["Perfil"])
 
@@ -46,6 +47,7 @@ def completar_perfil(
         raise ErrorNegocio(
             409, "DOCUMENTO_REGISTRADO", "Ese documento ya pertenece a otra cuenta.", "documento"
         )
+    correo_libre(db, datos.correo)
     perfil = Perfil(usuario_id=usuario.id, **datos.model_dump())
     usuario.perfil = perfil
     db.commit()
@@ -62,6 +64,7 @@ def editar_perfil(
     perfil = usuario.perfil
     if perfil is None:
         raise ErrorNegocio(404, "PERFIL_INCOMPLETO", "Todavía no has completado tu perfil.")
+    correo_libre(db, datos.correo, excepto=usuario.id)
     for campo, valor in datos.model_dump().items():
         setattr(perfil, campo, valor)
     db.commit()

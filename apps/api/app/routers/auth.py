@@ -1,7 +1,6 @@
 """HU-001 Registro de cliente (CU-01) y HU-002 Inicio de sesión (CU-02)."""
 
 from fastapi import APIRouter, Depends, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -10,6 +9,7 @@ from app.errores import ErrorNegocio
 from app.models import Carrito, Monedero, Perfil, Rol, Usuario
 from app.schemas import Credenciales, RegistroCliente, Token, UsuarioDetalle, UsuarioSalida
 from app.security import cifrar_contrasena, crear_token, verificar_contrasena
+from app.services.cuentas import correo_libre, usuario_existente
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
@@ -34,10 +34,11 @@ def registrar_cliente(datos: RegistroCliente, db: Session = Depends(get_db)):
             "Ya existe una cuenta con ese documento. Inicia sesión.",
             "documento",
         )
-    if db.scalar(select(Usuario).where(Usuario.nombre_usuario == datos.nombre_usuario)):
+    if usuario_existente(db, datos.nombre_usuario):
         raise ErrorNegocio(
             409, "USUARIO_EN_USO", "Ese usuario ya está en uso. Escoge otro.", "nombre_usuario"
         )
+    correo_libre(db, datos.correo)
 
     usuario = Usuario(
         nombre_usuario=datos.nombre_usuario,
@@ -57,7 +58,7 @@ def registrar_cliente(datos: RegistroCliente, db: Session = Depends(get_db)):
 @router.post("/login", response_model=Token)
 def iniciar_sesion(cred: Credenciales, db: Session = Depends(get_db)):
     """El root ingresa con su Id; los demás con su usuario (RF-31)."""
-    usuario = db.scalar(select(Usuario).where(Usuario.nombre_usuario == cred.nombre_usuario))
+    usuario = usuario_existente(db, cred.nombre_usuario)
     if (
         usuario is None
         or not usuario.activo

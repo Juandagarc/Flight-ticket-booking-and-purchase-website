@@ -74,6 +74,10 @@ def crear(db: Session, vuelo: Vuelo, datos: DatosPromocion) -> Promocion:
         raise ErrorNegocio(
             409, "VUELO_SIN_VENTA", "Solo se aplican promociones a vuelos programados que no han salido."
         )
+    if datos.fecha_inicio < ahora.astimezone(COLOMBIA).date():
+        raise ErrorNegocio(
+            422, "FECHAS_INVALIDAS", "La promoción no puede empezar en una fecha pasada.", "fecha_inicio"
+        )
     if datos.fecha_fin < datos.fecha_inicio:
         raise ErrorNegocio(
             422, "FECHAS_INVALIDAS", "La fecha final no puede ser anterior a la inicial.", "fecha_fin"
@@ -90,7 +94,9 @@ def crear(db: Session, vuelo: Vuelo, datos: DatosPromocion) -> Promocion:
         )
 
     tarifa = vuelo.tarifa(datos.clase)
-    if datos.tipo_descuento == "PORCENTAJE" and not (0 < datos.valor < 100):
+    if datos.valor != datos.valor.to_integral_value():
+        raise ErrorNegocio(422, "DESCUENTO_INVALIDO", "El descuento debe ser un número entero.", "valor")
+    if datos.tipo_descuento == "PORCENTAJE" and not (1 <= datos.valor <= 99):
         raise ErrorNegocio(422, "DESCUENTO_INVALIDO", "El porcentaje debe estar entre 1 y 99.", "valor")
     if datos.tipo_descuento == "VALOR_FIJO" and datos.valor >= tarifa:
         raise ErrorNegocio(

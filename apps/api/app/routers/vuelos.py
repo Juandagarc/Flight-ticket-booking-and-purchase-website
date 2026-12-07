@@ -170,6 +170,8 @@ def listar_para_gestion(
     """Hub de gestión de vuelos (pantalla 26): todos los vuelos con su estado y si se editan."""
     consulta = select(Vuelo).order_by(Vuelo.fecha_hora_salida)
     if estado:
+        if estado.upper() not in ("PROGRAMADO", "REALIZADO", "CANCELADO"):
+            raise ErrorNegocio(422, "FILTRO_INVALIDO", "Estado no válido.", "estado")
         consulta = consulta.where(Vuelo.estado == estado.upper())
     return _salidas(db, list(db.scalars(consulta).unique()))
 
@@ -244,6 +246,15 @@ def editar_vuelo(
             vuelo.imagen_url = reglas.imagen_por_defecto(ruta.destino)
     if cambios.get("imagen_url"):
         vuelo.imagen_url = cambios["imagen_url"]
+    primera = cambios.get("tarifa_primera") or vuelo.tarifa("PRIMERA")
+    economica = cambios.get("tarifa_economica") or vuelo.tarifa("ECONOMICA")
+    if primera <= economica:
+        raise ErrorNegocio(
+            422,
+            "TARIFAS_INVALIDAS",
+            "La tarifa de primera clase debe ser mayor que la económica.",
+            "tarifa_primera",
+        )
     for clase, campo in (("PRIMERA", "tarifa_primera"), ("ECONOMICA", "tarifa_economica")):
         if campo in cambios and cambios[campo] is not None:
             next(t for t in vuelo.tarifas if t.clase == clase).valor = cambios[campo]
