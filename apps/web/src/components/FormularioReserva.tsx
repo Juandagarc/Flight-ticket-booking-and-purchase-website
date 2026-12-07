@@ -7,6 +7,7 @@ import { reservar } from "@/acciones/compras";
 import * as f from "@/lib/formato";
 import type { Clase, EstadoFormulario, Perfil, Vuelo } from "@/lib/tipos";
 
+import { Precio } from "./TarjetaVuelo";
 import { Aviso, Boton, Campo, cx, Seleccion } from "./ui";
 
 function Botones() {
@@ -117,7 +118,8 @@ export function FormularioReserva({
       : {};
 
   const vueloRegreso = regresos.find((r) => r.codigo === regreso);
-  const tarifa = (v: Vuelo) => Number(clase === "PRIMERA" ? v.tarifas.primera : v.tarifas.economica);
+  const precios = (v: Vuelo) => v.precios ?? v.tarifas;
+  const tarifa = (v: Vuelo) => Number(clase === "PRIMERA" ? precios(v).primera : precios(v).economica);
   const total = cantidad * (tarifa(vuelo) + (trayecto === "IDA_Y_VUELTA" && vueloRegreso ? tarifa(vueloRegreso) : 0));
   const sinCupo = (v: Vuelo) => (clase === "PRIMERA" ? v.disponibles.primera : v.disponibles.economica) < cantidad;
 
@@ -149,7 +151,10 @@ export function FormularioReserva({
               >
                 <span className="block text-sm font-semibold">{f.CLASE[c]}</span>
                 <span className="cifra block text-xl font-bold">
-                  {f.precio(c === "PRIMERA" ? vuelo.tarifas.primera : vuelo.tarifas.economica)}
+                  <Precio
+                    base={c === "PRIMERA" ? vuelo.tarifas.primera : vuelo.tarifas.economica}
+                    actual={c === "PRIMERA" ? vuelo.precios?.primera : vuelo.precios?.economica}
+                  />
                 </span>
                 <span className="block text-xs text-tinta-suave">
                   {libres} {libres === 1 ? "silla disponible" : "sillas disponibles"}
@@ -200,7 +205,7 @@ export function FormularioReserva({
           <option value="">Selecciona el regreso</option>
           {regresos.map((r) => (
             <option key={r.codigo} value={r.codigo}>
-              {r.codigo} · {f.fechaHora(r.salida_local)} · {f.precio(clase === "PRIMERA" ? r.tarifas.primera : r.tarifas.economica)}
+              {r.codigo} · {f.fechaHora(r.salida_local)} · {f.precio(tarifa(r))}
             </option>
           ))}
         </Seleccion>

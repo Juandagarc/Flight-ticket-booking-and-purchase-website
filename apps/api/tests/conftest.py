@@ -80,7 +80,13 @@ def buzon():
 
 @pytest.fixture
 def client(db, buzon):
-    app.dependency_overrides[get_db] = lambda: db
+    def sesion_de_la_solicitud():
+        # Cada solicitud real abre su propia sesión; aquí se comparte una, así que se olvida
+        # lo que tenía cargado para no leer datos viejos.
+        db.expire_all()
+        yield db
+
+    app.dependency_overrides[get_db] = sesion_de_la_solicitud
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

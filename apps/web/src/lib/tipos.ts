@@ -57,8 +57,19 @@ export interface Vuelo {
   estado: "PROGRAMADO" | "CANCELADO" | "REALIZADO";
   imagen_url: string;
   tarifas: { primera: string; economica: string };
+  precios?: { primera: string; economica: string } | null;
   disponibles: { primera: number; economica: number };
   editable: boolean;
+  cancelacion?: CancelacionVuelo | null;
+}
+
+export interface CancelacionVuelo {
+  tipo: "ORDINARIA" | "FUERZA_MAYOR" | "SIN_VENTAS";
+  causal: string | null;
+  fecha: string;
+  observacion: string | null;
+  afectadas: number;
+  pendientes: number;
 }
 
 export interface ResultadoBusqueda {
@@ -101,7 +112,7 @@ export interface EstadoFormulario {
 }
 
 export type Clase = "PRIMERA" | "ECONOMICA";
-export type EstadoReserva = "RESERVADA" | "PAGADA" | "CANCELADA" | "VENCIDA";
+export type EstadoReserva = "RESERVADA" | "PAGADA" | "CANCELADA" | "VENCIDA" | "REPROGRAMADA";
 
 export interface Tramo {
   vuelo_codigo: string;
@@ -131,6 +142,7 @@ export interface ReservaResumen {
   puede_pagar: boolean;
   puede_cancelar: boolean;
   limite_cancelacion: string | null;
+  decision_pendiente: boolean;
 }
 
 export interface Tiquete {
@@ -151,6 +163,10 @@ export interface Tiquete {
   precio: string;
   estado: string;
   checkin: "PENDIENTE" | "REALIZADO";
+  pasajero_registrado: boolean;
+  cambio_silla_usado: boolean;
+  puede_cambiar_silla: boolean;
+  puede_checkin: boolean;
 }
 
 export interface ReservaDetalle extends ReservaResumen {
@@ -158,6 +174,19 @@ export interface ReservaDetalle extends ReservaResumen {
   pago_fecha: string | null;
   reembolso: string | null;
   reembolso_fecha: string | null;
+  reembolso_motivo: string | null;
+  afectacion: Afectacion | null;
+  reprogramada_desde: string | null;
+}
+
+export interface Afectacion {
+  vuelo_codigo: string;
+  tipo: string;
+  causal: string | null;
+  fecha_cancelacion: string;
+  decision: "PENDIENTE" | "REEMBOLSO" | "REPROGRAMACION";
+  limite_decision: string;
+  reserva_nueva: string | null;
 }
 
 export interface Carrito {
@@ -196,4 +225,108 @@ export interface Monedero {
   saldo: string;
   tarjetas: TarjetaGuardada[];
   movimientos: Movimiento[];
+}
+
+export interface SillaMapa {
+  numero: number;
+  fila: number;
+  columna: string;
+  posicion: "VENTANA" | "CENTRO" | "PASILLO";
+  clase: Clase;
+  ocupada: boolean;
+  propia: boolean;
+}
+
+export interface MapaSillas {
+  tiquete: Tiquete;
+  columnas: string;
+  sillas: SillaMapa[];
+  motivo_no_disponible: string | null;
+}
+
+export interface Promocion {
+  id: string;
+  vuelo_codigo: string;
+  clase: Clase;
+  tipo_descuento: "PORCENTAJE" | "VALOR_FIJO";
+  valor: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  activa: boolean;
+  descripcion: string;
+  precio_promocion: string;
+  vigente: boolean;
+}
+
+export interface Causal {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  activa: boolean;
+  usos: number;
+}
+
+export interface Suscripcion {
+  activa: boolean;
+  fecha_alta: string | null;
+  puede_suscribirse: boolean;
+  motivo: string | null;
+}
+
+export interface Notificacion {
+  id: string;
+  titulo: string;
+  tipo: string;
+  vuelo_codigo: string;
+  precio_unitario: string;
+  fecha: string;
+  leida: boolean;
+}
+
+export interface Bandeja {
+  sin_leer: number;
+  notificaciones: Notificacion[];
+}
+
+export interface MensajeHilo {
+  id: string;
+  texto: string;
+  fecha: string;
+  autor: string;
+  de_administracion: boolean;
+  leido: boolean;
+}
+
+export interface ConversacionResumen {
+  id: string;
+  asunto: string;
+  cliente: string;
+  fecha_inicio: string;
+  ultimo_mensaje: string;
+  fecha_ultimo: string;
+  sin_responder: boolean;
+  sin_leer: number;
+}
+
+export interface ConversacionDetalle extends ConversacionResumen {
+  mensajes: MensajeHilo[];
+}
+
+export interface Recomendacion {
+  vuelo: Vuelo;
+  motivo: string;
+  puntaje: number;
+}
+
+export interface MensajeChatbot {
+  emisor: "USUARIO" | "ASISTENTE";
+  texto: string;
+  fecha: string;
+  acciones: { etiqueta: string; url: string }[];
+  vuelos: { codigo: string; origen: string; destino: string; salida_local: string; precio_desde: number; motivo: string | null }[];
+}
+
+export interface Chatbot {
+  contexto: "VISITANTE" | "CLIENTE";
+  mensajes: MensajeChatbot[];
 }

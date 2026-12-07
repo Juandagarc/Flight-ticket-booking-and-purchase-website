@@ -53,11 +53,15 @@ export function TarjetaVuelo({ vuelo, pasajeros }: { vuelo: Vuelo; pasajeros?: n
         <dl className="grid grid-cols-2 gap-2 text-sm">
           <div>
             <dt className="text-xs text-tinta-suave">Económica</dt>
-            <dd className="cifra font-bold text-tinta">{f.precio(vuelo.tarifas.economica)}</dd>
+            <dd className="cifra font-bold text-tinta">
+              <Precio base={vuelo.tarifas.economica} actual={vuelo.precios?.economica} />
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-tinta-suave">Primera</dt>
-            <dd className="cifra font-bold text-tinta">{f.precio(vuelo.tarifas.primera)}</dd>
+            <dd className="cifra font-bold text-tinta">
+              <Precio base={vuelo.tarifas.primera} actual={vuelo.precios?.primera} />
+            </dd>
           </div>
         </dl>
         <Link href={reservar} className={botonClases("primario", "w-full")}>
@@ -65,5 +69,16 @@ export function TarjetaVuelo({ vuelo, pasajeros }: { vuelo: Vuelo; pasajeros?: n
         </Link>
       </div>
     </article>
+  );
+}
+
+/** Precio con la promoción vigente (HU-022): la tarifa normal tachada al lado. */
+export function Precio({ base, actual }: { base: string; actual?: string | null }) {
+  if (!actual || Number(actual) >= Number(base)) return <>{f.precio(base)}</>;
+  return (
+    <span className="inline-flex flex-wrap items-baseline justify-end gap-x-1.5">
+      <span className="text-xs font-normal text-tinta-suave line-through">{f.precio(base)}</span>
+      <span className="text-exito" data-testid="precio-promocion">{f.precio(actual)}</span>
+    </span>
   );
 }

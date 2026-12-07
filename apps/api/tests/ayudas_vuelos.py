@@ -55,8 +55,8 @@ def vender_tiquete(
 def publicar_promocion(db: Session, vuelo: dict, precio: int = 199000) -> None:
     promo_id = db.execute(
         text(
-            "INSERT INTO promocion (vuelo_codigo, tipo_descuento, valor, fecha_inicio, fecha_fin)"
-            " VALUES (:v, 'VALOR_FIJO', 81000, now(), now() + interval '5 days') RETURNING id"
+            "INSERT INTO promocion (vuelo_codigo, clase, tipo_descuento, valor, fecha_inicio, fecha_fin)"
+            " VALUES (:v, 'ECONOMICA', 'VALOR_FIJO', 81000, now(), now() + interval '5 days') RETURNING id"
         ),
         {"v": vuelo["codigo"]},
     ).scalar_one()

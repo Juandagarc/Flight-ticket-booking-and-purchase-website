@@ -4,25 +4,35 @@ Solo un cliente reserva o compra (RF-33, RF-34): el visitante debe registrarse o
 y un root o administrador nunca puede hacerlo.
 """
 
+import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import requiere_cliente, reservas_al_dia
-from app.models import EstadoReserva, Reembolso, Reserva, Silla, Usuario
+from app.models import AfectacionVuelo, EstadoReserva, Reembolso, Reserva, Silla, Tiquete, Usuario
 from app.schemas import (
+    AfectacionSalida,
+    CheckinCompra,
     CiudadCorta,
+    MapaSalida,
     PagoNuevo,
     PagoSalida,
+    ReprogramacionNueva,
     ReservaDetalle,
     ReservaNueva,
     ReservaResumen,
+    SillaMapaSalida,
+    SillaNueva,
     TiqueteSalida,
     TramoSalida,
+    VueloSalida,
 )
+from app.services import checkin, operacion
 from app.services import reservas as servicio
 from app.services.monedero import monedero_de
 from app.services.vuelos import salida_local
@@ -77,45 +87,84 @@ def resumen(reserva: Reserva) -> ReservaResumen:
     )
 
 
+def tiquete_salida(db: Session, t: Tiquete, silla: Silla | None = None) -> TiqueteSalida:
+    s = silla or db.get(Silla, (t.tipo_vuelo, t.silla_numero))
+    no_disponible = checkin.motivo_no_disponible(db, t)
+    return TiqueteSalida(
+        id=t.id,
+        vuelo_codigo=t.vuelo_codigo,
+        origen=CiudadCorta.model_validate(t.vuelo.ciudad_origen),
+        destino=CiudadCorta.model_validate(t.vuelo.ciudad_destino),
+        tipo_vuelo=t.tipo_vuelo,
+        salida_local=salida_local(t.vuelo),
+        llegada_local=t.vuelo.llegada_local,
+        pasajero_documento=t.pasajero_documento,
+        pasajero_nombre=f"{t.pasajero.nombres} {t.pasajero.apellidos}",
+        silla=t.silla_numero,
+        fila=s.fila,
+        columna=s.columna,
+        posicion=s.posicion,
+        clase=t.clase,
+        precio=t.precio,
+        estado=t.estado,
+        checkin="REALIZADO" if t.estado == "CON_CHECKIN" else "PENDIENTE",
+        pasajero_registrado=t.pasajero.cliente_id is not None,
+        cambio_silla_usado=t.cambio_silla_usado,
+        puede_cambiar_silla=checkin.puede_cambiar_silla(db, t) is None,
+        puede_checkin=no_disponible is None and t.estado == "ACTIVO",
+    )
+
+
+def mapa_salida(db: Session, t: Tiquete) -> MapaSalida:
+    return MapaSalida(
+        tiquete=tiquete_salida(db, t),
+        columnas=t.vuelo.configuracion.columnas,
+        sillas=[SillaMapaSalida(**vars(s)) for s in checkin.mapa(db, t)],
+        motivo_no_disponible=checkin.puede_cambiar_silla(db, t),
+    )
+
+
 def detalle(db: Session, reserva: Reserva) -> ReservaDetalle:
     base = resumen(reserva)
+    afectacion = operacion.afectacion_de(db, reserva)
+    base.decision_pendiente = bool(afectacion and afectacion.decision == "PENDIENTE")
+    if base.decision_pendiente:
+        base.puede_cancelar = False
     sillas = {
         (s.tipo_vuelo, s.numero): s
         for s in db.scalars(
             select(Silla).where(Silla.numero.in_([t.silla_numero for t in reserva.tiquetes] or [0]))
         )
     }
-    tiquetes = []
-    for t in sorted(reserva.tiquetes, key=lambda x: (x.vuelo.fecha_hora_salida, x.pasajero.apellidos)):
-        s = sillas[(t.tipo_vuelo, t.silla_numero)]
-        tiquetes.append(
-            TiqueteSalida(
-                id=t.id,
-                vuelo_codigo=t.vuelo_codigo,
-                origen=CiudadCorta.model_validate(t.vuelo.ciudad_origen),
-                destino=CiudadCorta.model_validate(t.vuelo.ciudad_destino),
-                tipo_vuelo=t.tipo_vuelo,
-                salida_local=salida_local(t.vuelo),
-                llegada_local=t.vuelo.llegada_local,
-                pasajero_documento=t.pasajero_documento,
-                pasajero_nombre=f"{t.pasajero.nombres} {t.pasajero.apellidos}",
-                silla=t.silla_numero,
-                fila=s.fila,
-                columna=s.columna,
-                posicion=s.posicion,
-                clase=t.clase,
-                precio=t.precio,
-                estado=t.estado,
-                checkin="REALIZADO" if t.estado == "CON_CHECKIN" else "PENDIENTE",
-            )
-        )
+    tiquetes = [
+        tiquete_salida(db, t, sillas[(t.tipo_vuelo, t.silla_numero)])
+        for t in sorted(reserva.tiquetes, key=lambda x: (x.vuelo.fecha_hora_salida, x.pasajero.apellidos))
+    ]
     reembolso = db.scalar(select(Reembolso).where(Reembolso.reserva_codigo == reserva.codigo))
+    afectacion_salida = None
+    if afectacion:
+        c = afectacion.cancelacion
+        afectacion_salida = AfectacionSalida(
+            vuelo_codigo=c.vuelo_codigo,
+            tipo=c.tipo,
+            causal=c.causal.nombre if c.causal else None,
+            fecha_cancelacion=c.fecha,
+            decision=afectacion.decision,
+            limite_decision=c.vuelo.fecha_hora_salida,
+            reserva_nueva=afectacion.reserva_nueva_codigo,
+        )
+    origen = db.scalar(
+        select(AfectacionVuelo.reserva_codigo).where(AfectacionVuelo.reserva_nueva_codigo == reserva.codigo)
+    )
     return ReservaDetalle(
         **base.model_dump(),
         tiquetes=tiquetes,
         pago_fecha=reserva.pago.fecha if reserva.pago else None,
         reembolso=reembolso.monto if reembolso else None,
         reembolso_fecha=reembolso.fecha if reembolso else None,
+        reembolso_motivo=reembolso.motivo if reembolso else None,
+        afectacion=afectacion_salida,
+        reprogramada_desde=origen,
     )
 
 
@@ -154,7 +203,22 @@ def historico(cliente: Usuario = Depends(requiere_cliente), db: Session = Depend
     reservas = db.scalars(
         select(Reserva).where(Reserva.cliente_id == cliente.id).order_by(Reserva.fecha_creacion.desc())
     ).all()
-    return [resumen(r) for r in reservas]
+    pendientes = set(
+        db.scalars(
+            select(AfectacionVuelo.reserva_codigo).where(
+                AfectacionVuelo.decision == "PENDIENTE",
+                AfectacionVuelo.reserva_codigo.in_([r.codigo for r in reservas] or [""]),
+            )
+        )
+    )
+    salida = []
+    for r in reservas:
+        res = resumen(r)
+        if r.codigo in pendientes:
+            res.decision_pendiente = True
+            res.puede_cancelar = False
+        salida.append(res)
+    return salida
 
 
 @router.get("/reservas/{codigo}", response_model=ReservaDetalle)
@@ -183,3 +247,97 @@ def pagar(datos: PagoNuevo, cliente: Usuario = Depends(requiere_cliente), db: Se
         reservas=sorted(c.upper() for c in datos.reservas),
         saldo=monedero_de(db, cliente.id).saldo,
     )
+
+
+# --- HU-020 Check-in de la compra y HU-021 Cambio de silla --------------------------------
+
+
+@router.post("/reservas/{codigo}/checkin", response_model=ReservaDetalle)
+def checkin_de_la_compra(
+    codigo: str,
+    datos: CheckinCompra,
+    cliente: Usuario = Depends(requiere_cliente),
+    db: Session = Depends(get_db),
+):
+    """Quien compró hace el check-in de todos los viajeros de un vuelo; cada uno recibe su pasabordo."""
+    checkin.checkin_de_compra(db, cliente, codigo, datos.vuelo_codigo)
+    db.commit()
+    return detalle(db, servicio._reservas_del_cliente(db, cliente, [codigo])[0])
+
+
+@router.get("/reservas/{codigo}/tiquetes/{tiquete_id}/sillas", response_model=MapaSalida)
+def mapa_de_sillas(
+    codigo: str,
+    tiquete_id: uuid.UUID,
+    cliente: Usuario = Depends(requiere_cliente),
+    db: Session = Depends(get_db),
+):
+    return mapa_salida(db, checkin.tiquete_del_cliente(db, cliente, codigo, tiquete_id))
+
+
+@router.post("/reservas/{codigo}/tiquetes/{tiquete_id}/silla", response_model=TiqueteSalida)
+def cambiar_silla(
+    codigo: str,
+    tiquete_id: uuid.UUID,
+    datos: SillaNueva,
+    cliente: Usuario = Depends(requiere_cliente),
+    db: Session = Depends(get_db),
+):
+    tiquete = checkin.tiquete_del_cliente(db, cliente, codigo, tiquete_id)
+    checkin.cambiar_silla(db, tiquete, datos.silla)
+    db.commit()
+    db.refresh(tiquete)
+    return tiquete_salida(db, tiquete)
+
+
+@router.get("/reservas/{codigo}/tiquetes/{tiquete_id}/pasabordo")
+def descargar_pasabordo(
+    codigo: str,
+    tiquete_id: uuid.UUID,
+    cliente: Usuario = Depends(requiere_cliente),
+    db: Session = Depends(get_db),
+):
+    tiquete = checkin.tiquete_del_cliente(db, cliente, codigo, tiquete_id)
+    pdf = checkin.pasabordo_de(db, tiquete)
+    nombre = f"pasabordo-{tiquete.vuelo_codigo}-{tiquete.pasajero_documento}.pdf"
+    return Response(
+        pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{nombre}"'}
+    )
+
+
+# --- HU-027 Resolución ante un vuelo cancelado y HU-028 Reprogramación ---------------------
+
+
+@router.post("/reservas/{codigo}/reembolso", response_model=ReservaDetalle)
+def escoger_reembolso(
+    codigo: str, cliente: Usuario = Depends(requiere_cliente), db: Session = Depends(get_db)
+):
+    reserva = operacion.escoger_reembolso(db, cliente, codigo)
+    db.commit()
+    db.refresh(reserva)
+    return detalle(db, reserva)
+
+
+@router.get("/reservas/{codigo}/reprogramacion", response_model=list[VueloSalida])
+def opciones_de_reprogramacion(
+    codigo: str, cliente: Usuario = Depends(requiere_cliente), db: Session = Depends(get_db)
+):
+    from app.routers.vuelos import _salidas
+
+    _, vuelos = operacion.opciones_reprogramacion(db, cliente, codigo)
+    return _salidas(db, vuelos)
+
+
+@router.post(
+    "/reservas/{codigo}/reprogramacion", response_model=ReservaDetalle, status_code=status.HTTP_201_CREATED
+)
+def reprogramar(
+    codigo: str,
+    datos: ReprogramacionNueva,
+    cliente: Usuario = Depends(requiere_cliente),
+    db: Session = Depends(get_db),
+):
+    """Devuelve la reserva nueva; la original queda como reprogramada."""
+    nueva = operacion.reprogramar(db, cliente, codigo, datos.vuelo_codigo)
+    db.commit()
+    return detalle(db, db.get(Reserva, nueva.codigo))

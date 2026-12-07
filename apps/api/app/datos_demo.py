@@ -28,6 +28,7 @@ from app.models import Usuario, Vuelo
 from app.services import vuelos as reglas
 from app.services.correo import EnviadorMemoria, usar_enviador
 from app.services.reservas import liberar_vencidas
+from app.services.tareas import poner_al_dia
 
 ROOT_DEMO = "Root2026"
 ADMIN = {"nombre_usuario": "admin", "contrasena": "Admin2026"}
@@ -109,6 +110,11 @@ VUELOS = [
     ("BOG", "BUE", 28, "23:30", "4100000", "2000000"),
     ("MDE", "BGA", 2, "15:30", "560000", "240000"),
     ("CLO", "PSO", 11, "07:10", "540000", "230000"),
+    # Iteración 3: vuelo que se cancela por fuerza mayor y su alternativa para reprogramar.
+    ("PEI", "ADZ", 9, "11:40", "980000", "420000"),
+    ("PEI", "ADZ", 14, "11:40", "980000", "420000"),
+    # Vuelo que ya salió (vuelos realizados).
+    ("BOG", "MDE", 1, "06:00", "520000", "210000"),
 ]
 
 
@@ -188,6 +194,8 @@ def cargar() -> dict:
         json={**CARLOS, "nombre_usuario": "carlos.ruiz", "contrasena": CLAVE_CLIENTE},
     )
     ana = api.token("ana.lopez", CLAVE_CLIENTE)
+    # HU-029: Ana se suscribe antes de que se programen los vuelos, así recibe los avisos.
+    api("POST", "/suscripcion", ana)
 
     # Vuelos (quedan publicados en Noticias) ---------------------------------------------
     codigos: dict[tuple[str, str], str] = {}
@@ -291,6 +299,88 @@ def cargar() -> dict:
 
     carrito = [reservar(("BOG", "SMR"), [V_AMIGA]), reservar(("MDE", "MIA"), [V_ANA, V_ESPOSO])]
 
+    # Iteración 3 ---------------------------------------------------------------------------
+    # HU-021 y HU-020: Rosa cambia de silla y luego se hace el check-in de la ida familiar.
+    detalle = api("GET", f"/reservas/{familia}", ana)
+    ida_familia = codigos[("PEI", "CTG")]
+    rosa = next(
+        t
+        for t in detalle["tiquetes"]
+        if t["vuelo_codigo"] == ida_familia and t["pasajero_documento"] == V_MAMA["documento"]
+    )
+    mapa = api("GET", f"/reservas/{familia}/tiquetes/{rosa['id']}/sillas", ana)
+    ventana = next(
+        x["numero"]
+        for x in mapa["sillas"]
+        if x["clase"] == "ECONOMICA" and x["posicion"] == "VENTANA" and not x["ocupada"] and not x["propia"]
+    )
+    api("POST", f"/reservas/{familia}/tiquetes/{rosa['id']}/silla", ana, json={"silla": ventana})
+    api("POST", f"/reservas/{familia}/checkin", ana, json={"vuelo_codigo": ida_familia})
+
+    # HU-022: promociones publicadas en Noticias.
+    hoy = datetime.now(BOGOTA).date()
+    for ruta, clase, tipo, valor in (
+        (("BOG", "SMR"), "ECONOMICA", "PORCENTAJE", "20"),
+        (("CTG", "NYC"), "PRIMERA", "VALOR_FIJO", "500000"),
+    ):
+        api(
+            "POST",
+            f"/vuelos/{codigos[ruta]}/promociones",
+            admin,
+            201,
+            json={
+                "clase": clase,
+                "tipo_descuento": tipo,
+                "valor": valor,
+                "fecha_inicio": hoy.isoformat(),
+                "fecha_fin": (hoy + timedelta(days=10)).isoformat(),
+            },
+        )
+
+    # HU-024 y HU-027: una compra de Ana queda pendiente de decisión por un vuelo cancelado.
+    san_andres = reservar(("PEI", "ADZ"), [V_ANA, V_ESPOSO])
+    pagar(san_andres)
+    huelga = next(c["id"] for c in api("GET", "/causales", admin) if c["nombre"] == "Huelga")
+    api(
+        "POST",
+        f"/vuelos/{codigos[('PEI', 'ADZ')]}/cancelar-fuerza-mayor",
+        admin,
+        json={"causal_id": huelga, "observacion": "Paro de controladores aéreos"},
+    )
+    # HU-023: cancelación ordinaria de un vuelo sin ventas.
+    api(
+        "POST",
+        f"/vuelos/{codigos[('CLO', 'PSO')]}/cancelar",
+        admin,
+        json={"motivo": "Baja demanda", "sin_ventas": True},
+    )
+
+    # HU-030 y HU-031: una conversación respondida y otra pendiente.
+    c = api(
+        "POST",
+        "/conversaciones",
+        ana,
+        201,
+        json={"asunto": "Equipaje de mano", "texto": "Hola, ¿cuántos kilos puedo llevar en cabina?"},
+    )
+    api(
+        "POST",
+        f"/conversaciones/{c['id']}/mensajes",
+        admin,
+        201,
+        json={"texto": "Hola, Ana. En cabina puedes llevar una maleta de hasta 10 kg y un bolso pequeño."},
+    )
+    api(
+        "POST",
+        "/conversaciones",
+        ana,
+        201,
+        json={
+            "asunto": "Factura de la compra",
+            "texto": "Necesito la factura de mi compra a Madrid a nombre de mi empresa.",
+        },
+    )
+
     # Paso del tiempo simulado -------------------------------------------------------------
     with SessionLocal() as db:
         hace = datetime.now(UTC) - timedelta(hours=26)
@@ -299,6 +389,13 @@ def cargar() -> dict:
             {"c": hace, "v": hace + timedelta(hours=24), "r": vencida},
         )
         liberar_vencidas(db)
+        realizado = db.get(Vuelo, codigos[("BOG", "MDE")])
+        realizado.fecha_hora_salida = datetime.now(UTC) - timedelta(hours=30)
+        realizado.llegada_local = reglas.llegada_local(
+            realizado.fecha_hora_salida, realizado.duracion_min, realizado.ciudad_destino
+        )
+        db.flush()
+        poner_al_dia(db)
         vuelo = db.get(Vuelo, pronto)
         vuelo.fecha_hora_salida = datetime.now(UTC) + timedelta(minutes=50)
         vuelo.llegada_local = reglas.llegada_local(
@@ -316,6 +413,7 @@ def cargar() -> dict:
             "reserva vencida": vencida,
             "compra fuera de plazo de cancelación": fuera_de_plazo,
             "en el carrito": ", ".join(carrito),
+            "vuelo cancelado por fuerza mayor (falta decidir)": san_andres,
         },
     }
 

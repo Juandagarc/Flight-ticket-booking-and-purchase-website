@@ -67,6 +67,7 @@ export const ESTADO_RESERVA: Record<string, string> = {
   PAGADA: "Pagada",
   CANCELADA: "Cancelada",
   VENCIDA: "Vencida",
+  REPROGRAMADA: "Reprogramada",
 };
 
 export const CLASE: Record<string, string> = { PRIMERA: "Primera", ECONOMICA: "Económica" };

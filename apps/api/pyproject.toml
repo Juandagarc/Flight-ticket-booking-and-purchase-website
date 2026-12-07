@@ -6,6 +6,7 @@ dependencies = [
     "alembic>=1.20.0",
     "bcrypt>=5.0.0",
     "fastapi>=0.149.0",
+    "fpdf2>=2.9.0",
     "httpx>=0.28.1",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.0",

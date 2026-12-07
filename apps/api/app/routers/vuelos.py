@@ -1,5 +1,6 @@
 """HU-006 Programación (CU-06), HU-007 Edición (CU-08) y HU-008 Búsqueda de vuelos (CU-20, CU-21)."""
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
@@ -11,24 +12,41 @@ from sqlalchemy.orm import Session, aliased
 from app.db import get_db
 from app.deps import requiere_administrador, reservas_al_dia, usuario_opcional
 from app.errores import ErrorNegocio
-from app.models import ActividadUsuario, Ciudad, Rol, Tarifa, Usuario, Vuelo
+from app.models import (
+    ActividadUsuario,
+    AfectacionVuelo,
+    CancelacionVuelo,
+    Ciudad,
+    Promocion,
+    Rol,
+    Tarifa,
+    Usuario,
+    Vuelo,
+)
 from app.schemas import (
+    CancelacionFuerzaMayor,
+    CancelacionOrdinaria,
+    CancelacionSalida,
     CiudadCorta,
     CiudadSalida,
     DisponibilidadSalida,
+    PromocionNueva,
+    PromocionSalida,
     ResultadoBusqueda,
     TarifasSalida,
     VueloEdicion,
     VueloNuevo,
     VueloSalida,
 )
-from app.services import notificaciones
+from app.services import notificaciones, operacion, promociones
 from app.services import vuelos as reglas
 
 router = APIRouter(tags=["Vuelos"])
 
 
-def a_salida(vuelo: Vuelo, ocupados: dict[str, int]) -> VueloSalida:
+def a_salida(vuelo: Vuelo, ocupados: dict[str, int], promos: dict | None = None) -> VueloSalida:
+    promos = promos or {}
+    primera, economica = vuelo.tarifa("PRIMERA"), vuelo.tarifa("ECONOMICA")
     return VueloSalida(
         codigo=vuelo.codigo,
         tipo=vuelo.tipo,
@@ -40,15 +58,52 @@ def a_salida(vuelo: Vuelo, ocupados: dict[str, int]) -> VueloSalida:
         llegada_local=vuelo.llegada_local,
         estado=vuelo.estado,
         imagen_url=vuelo.imagen_url,
-        tarifas=TarifasSalida(primera=vuelo.tarifa("PRIMERA"), economica=vuelo.tarifa("ECONOMICA")),
+        tarifas=TarifasSalida(primera=primera, economica=economica),
+        precios=TarifasSalida(
+            primera=promociones.precio_con_descuento(primera, promos.get((vuelo.codigo, "PRIMERA"))),
+            economica=promociones.precio_con_descuento(economica, promos.get((vuelo.codigo, "ECONOMICA"))),
+        ),
         disponibles=DisponibilidadSalida(**reglas.disponibles(vuelo, ocupados)),
         editable=reglas.es_editable(vuelo, ocupados),
     )
 
 
 def _salidas(db: Session, vuelos: list[Vuelo]) -> list[VueloSalida]:
-    ocupacion = reglas.tiquetes_vigentes(db, [v.codigo for v in vuelos])
-    return [a_salida(v, ocupacion.get(v.codigo, {})) for v in vuelos]
+    codigos = [v.codigo for v in vuelos]
+    ocupacion = reglas.tiquetes_vigentes(db, codigos)
+    promos = promociones.vigentes(db, codigos)
+    salidas = [a_salida(v, ocupacion.get(v.codigo, {}), promos) for v in vuelos]
+    cancelados = [v.codigo for v in vuelos if v.estado == "CANCELADO"]
+    if cancelados:
+        resumen = {
+            c.vuelo_codigo: c
+            for c in db.scalars(select(CancelacionVuelo).where(CancelacionVuelo.vuelo_codigo.in_(cancelados)))
+        }
+        conteo: dict[str, tuple[int, int]] = {}
+        for codigo, total, pendientes in db.execute(
+            select(
+                CancelacionVuelo.vuelo_codigo,
+                func.count(AfectacionVuelo.id),
+                func.count(AfectacionVuelo.id).filter(AfectacionVuelo.decision == "PENDIENTE"),
+            )
+            .join(AfectacionVuelo, AfectacionVuelo.cancelacion_id == CancelacionVuelo.id)
+            .where(CancelacionVuelo.vuelo_codigo.in_(cancelados))
+            .group_by(CancelacionVuelo.vuelo_codigo)
+        ):
+            conteo[codigo] = (total, pendientes)
+        for sal in salidas:
+            c = resumen.get(sal.codigo)
+            if c:
+                total, pendientes = conteo.get(sal.codigo, (0, 0))
+                sal.cancelacion = CancelacionSalida(
+                    tipo=c.tipo,
+                    causal=c.causal.nombre if c.causal else None,
+                    fecha=c.fecha,
+                    observacion=c.observacion,
+                    afectadas=total,
+                    pendientes=pendientes,
+                )
+    return salidas
 
 
 def _vuelo_o_404(db: Session, codigo: str) -> Vuelo:
@@ -116,6 +171,39 @@ def listar_para_gestion(
     consulta = select(Vuelo).order_by(Vuelo.fecha_hora_salida)
     if estado:
         consulta = consulta.where(Vuelo.estado == estado.upper())
+    return _salidas(db, list(db.scalars(consulta).unique()))
+
+
+@router.get("/vuelos/realizados", response_model=list[VueloSalida], dependencies=[Depends(reservas_al_dia)])
+def vuelos_realizados(
+    desde: date | None = None,
+    hasta: date | None = None,
+    origen: str | None = None,
+    destino: str | None = None,
+    _: Usuario = Depends(requiere_administrador),
+    db: Session = Depends(get_db),
+):
+    """HU-026 · CU-13: vuelos realizados, filtrados por fechas (salida local) y ruta."""
+    if desde and hasta and desde > hasta:
+        raise ErrorNegocio(
+            422, "RANGO_FECHAS_INVALIDO", "La fecha inicial no puede ser posterior a la final.", "hasta"
+        )
+    c_origen = aliased(Ciudad)
+    fecha_local = func.date(func.timezone(c_origen.zona_horaria, Vuelo.fecha_hora_salida))
+    consulta = (
+        select(Vuelo)
+        .join(c_origen, c_origen.codigo == Vuelo.origen)
+        .where(Vuelo.estado == "REALIZADO")
+        .order_by(Vuelo.fecha_hora_salida.desc())
+    )
+    if desde:
+        consulta = consulta.where(fecha_local >= desde)
+    if hasta:
+        consulta = consulta.where(fecha_local <= hasta)
+    if origen:
+        consulta = consulta.where(Vuelo.origen == origen.upper())
+    if destino:
+        consulta = consulta.where(Vuelo.destino == destino.upper())
     return _salidas(db, list(db.scalars(consulta).unique()))
 
 
@@ -273,3 +361,89 @@ def vuelos_de_regreso(codigo: str, db: Session = Depends(get_db)):
         .limit(30)
     ).unique()
     return _salidas(db, list(vuelos))
+
+
+# --- HU-022 Promociones -----------------------------------------------------------------
+
+
+def _promo_salida(db: Session, promo: Promocion, vuelo: Vuelo) -> PromocionSalida:
+    ahora = datetime.now(UTC)
+    salida = PromocionSalida.model_validate(promo)
+    salida.descripcion = promociones.descripcion(promo)
+    salida.precio_promocion = promociones.precio_con_descuento(vuelo.tarifa(promo.clase), promo)
+    salida.vigente = promo.activa and promo.fecha_inicio <= ahora < promo.fecha_fin
+    return salida
+
+
+@router.get("/vuelos/{codigo}/promociones", response_model=list[PromocionSalida])
+def listar_promociones(
+    codigo: str, _: Usuario = Depends(requiere_administrador), db: Session = Depends(get_db)
+):
+    vuelo = _vuelo_o_404(db, codigo)
+    promos = db.scalars(
+        select(Promocion)
+        .where(Promocion.vuelo_codigo == vuelo.codigo)
+        .order_by(Promocion.fecha_inicio.desc())
+    )
+    return [_promo_salida(db, p, vuelo) for p in promos]
+
+
+@router.post(
+    "/vuelos/{codigo}/promociones", response_model=PromocionSalida, status_code=status.HTTP_201_CREATED
+)
+def crear_promocion(
+    codigo: str,
+    datos: PromocionNueva,
+    _: Usuario = Depends(requiere_administrador),
+    db: Session = Depends(get_db),
+):
+    """Rebaja la tarifa de una clase para los cupos disponibles y la anuncia en Noticias (RF-11)."""
+    vuelo = _vuelo_o_404(db, codigo)
+    promo = promociones.crear(db, vuelo, promociones.DatosPromocion(**datos.model_dump()))
+    db.commit()
+    return _promo_salida(db, promo, vuelo)
+
+
+@router.post("/promociones/{promocion_id}/desactivar", response_model=PromocionSalida)
+def desactivar_promocion(
+    promocion_id: uuid.UUID, _: Usuario = Depends(requiere_administrador), db: Session = Depends(get_db)
+):
+    promo = db.get(Promocion, promocion_id)
+    if promo is None:
+        raise ErrorNegocio(404, "PROMOCION_NO_ENCONTRADA", "La promoción no existe.")
+    promociones.desactivar(db, promo)
+    db.commit()
+    return _promo_salida(db, promo, db.get(Vuelo, promo.vuelo_codigo))
+
+
+# --- HU-023 y HU-024 Cancelación de vuelos ------------------------------------------------
+
+
+@router.post("/vuelos/{codigo}/cancelar", response_model=VueloSalida)
+def cancelar_vuelo(
+    codigo: str,
+    datos: CancelacionOrdinaria,
+    _: Usuario = Depends(requiere_administrador),
+    db: Session = Depends(get_db),
+):
+    """HU-023 · CU-10: cancelación ordinaria de un vuelo sin tiquetes vendidos."""
+    vuelo = _vuelo_o_404(db, codigo)
+    db.execute(select(Vuelo).where(Vuelo.codigo == vuelo.codigo).with_for_update(of=Vuelo))
+    operacion.cancelar_ordinaria(db, vuelo, datos.motivo, datos.sin_ventas)
+    db.commit()
+    return _salidas(db, [vuelo])[0]
+
+
+@router.post("/vuelos/{codigo}/cancelar-fuerza-mayor", response_model=VueloSalida)
+def cancelar_por_fuerza_mayor(
+    codigo: str,
+    datos: CancelacionFuerzaMayor,
+    _: Usuario = Depends(requiere_administrador),
+    db: Session = Depends(get_db),
+):
+    """HU-024 · CU-11: cancela aunque haya ventas; cada comprador decide reembolso o reprogramación."""
+    vuelo = _vuelo_o_404(db, codigo)
+    db.execute(select(Vuelo).where(Vuelo.codigo == vuelo.codigo).with_for_update(of=Vuelo))
+    operacion.cancelar_fuerza_mayor(db, vuelo, datos.causal_id, datos.observacion)
+    db.commit()
+    return _salidas(db, [vuelo])[0]

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Pruebas de extremo a extremo de la iteración 1 contra la API y la web reales.
+ * Pruebas de extremo a extremo de las cuatro iteraciones contra la API y la web reales.
  *
  * Requiere un PostgreSQL disponible en E2E_DATABASE_URL (por defecto la base `tiquetes_e2e`
  * en localhost). La API aplica las migraciones al arrancar y el root toma ROOT_PASSWORD.

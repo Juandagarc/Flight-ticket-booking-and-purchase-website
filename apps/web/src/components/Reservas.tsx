@@ -11,9 +11,18 @@ const COLOR_ESTADO: Record<string, string> = {
   PAGADA: "bg-exito-claro text-exito",
   CANCELADA: "bg-error-claro text-error",
   VENCIDA: "bg-fondo text-tinta-suave",
+  REPROGRAMADA: "bg-fondo text-tinta-suave",
+  PENDIENTE: "bg-atardecer/15 text-atardecer",
 };
 
-export function EstadoReserva({ estado }: { estado: string }) {
+export function EstadoReserva({ estado, pendiente = false }: { estado: string; pendiente?: boolean }) {
+  if (pendiente) {
+    return (
+      <span className={cx("rounded-md px-2 py-1 text-xs font-semibold", COLOR_ESTADO.PENDIENTE)} data-testid="estado-reserva">
+        Vuelo cancelado · decide
+      </span>
+    );
+  }
   return (
     <span className={cx("rounded-md px-2 py-1 text-xs font-semibold", COLOR_ESTADO[estado])} data-testid="estado-reserva">
       {f.ESTADO_RESERVA[estado] ?? estado}
@@ -50,7 +59,7 @@ export function TarjetaReserva({ reserva, acciones }: { reserva: ReservaResumen;
           <Link href={`/cliente/reservas/${reserva.codigo}`} className="cifra text-lg font-bold hover:text-cielo">
             {reserva.codigo}
           </Link>
-          <EstadoReserva estado={reserva.estado} />
+          <EstadoReserva estado={reserva.estado} pendiente={reserva.decision_pendiente} />
           <span className="text-xs text-tinta-suave">
             {reserva.tipo_trayecto === "IDA_Y_VUELTA" ? "Ida y vuelta" : "Solo ida"} · {reserva.viajeros}{" "}
             {reserva.viajeros === 1 ? "viajero" : "viajeros"}
