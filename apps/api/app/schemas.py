@@ -1,11 +1,22 @@
 """Esquemas de entrada y salida de la API."""
 
+import re
 import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+from app.catalogos import lugares
 
 TipoDocumento = Literal["CEDULA", "PASAPORTE"]
 Genero = Literal["FEMENINO", "MASCULINO", "OTRO"]
@@ -20,6 +31,69 @@ def _texto(maximo: int):
     return Annotated[str, Field(min_length=1, max_length=maximo)]
 
 
+EDAD_MAXIMA = 120
+EDAD_MINIMA_CUENTA = 18
+
+
+def _edad(nacimiento: date, hoy: date) -> int:
+    return hoy.year - nacimiento.year - ((hoy.month, hoy.day) < (nacimiento.month, nacimiento.day))
+
+
+def _nacimiento_posible(v: date) -> date:
+    hoy = date.today()
+    if v >= hoy:
+        raise ValueError("La fecha de nacimiento debe ser anterior a hoy.")
+    if _edad(v, hoy) > EDAD_MAXIMA:
+        raise ValueError(f"La fecha de nacimiento no es válida (más de {EDAD_MAXIMA} años).")
+    return v
+
+
+def _nacimiento_adulto(v: date) -> date:
+    v = _nacimiento_posible(v)
+    if _edad(v, date.today()) < EDAD_MINIMA_CUENTA:
+        raise ValueError("Debes ser mayor de edad para tener una cuenta.")
+    return v
+
+
+_LETRAS_NOMBRE = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñÀ-ÖØ-öø-ÿ][A-Za-zÁÉÍÓÚÜÑáéíóúüñÀ-ÖØ-öø-ÿ' .-]*$")
+
+
+def _nombre_persona(v: str) -> str:
+    v = " ".join(v.split())
+    letras = sum(c.isalpha() for c in v)
+    if not _LETRAS_NOMBRE.match(v) or letras < 2:
+        raise ValueError("Escribe solo letras (sin números ni símbolos).")
+    return v
+
+
+def _lugar(v: str) -> str:
+    lugar = lugares.normalizar(v)
+    if lugar is None:
+        raise ValueError("Elige un municipio de Colombia o un país de la lista.")
+    return lugar
+
+
+def _direccion(v: str) -> str:
+    v = " ".join(v.split())
+    if len(v) < 5 or not any(c.isalpha() for c in v):
+        raise ValueError("Escribe una dirección válida (por ejemplo: Calle 19 # 8-34).")
+    return v
+
+
+def _url_imagen(v: str | None) -> str | None:
+    if not v:
+        return None
+    if not re.match(r"^https?://[^\s/]+\.[^\s]+$", v):
+        raise ValueError("La imagen debe ser un enlace que empiece por http:// o https://.")
+    return v
+
+
+Nacimiento = Annotated[date, AfterValidator(_nacimiento_posible)]
+NacimientoAdulto = Annotated[date, AfterValidator(_nacimiento_adulto)]
+NombrePersona = Annotated[str, Field(min_length=2, max_length=80), AfterValidator(_nombre_persona)]
+ImagenUrl = Annotated[str | None, Field(default=None, max_length=300), AfterValidator(_url_imagen)]
+
+
 class _Entrada(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -28,31 +102,27 @@ class _Entrada(BaseModel):
 
 
 class DatosPerfilEditables(_Entrada):
-    nombres: _texto(80)
-    apellidos: _texto(80)
-    fecha_nacimiento: date
-    lugar_nacimiento: _texto(100)
-    direccion_facturacion: _texto(200)
+    nombres: NombrePersona
+    apellidos: NombrePersona
+    fecha_nacimiento: NacimientoAdulto
+    lugar_nacimiento: Annotated[str, Field(min_length=1, max_length=100), AfterValidator(_lugar)]
+    direccion_facturacion: Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_direccion)]
     genero: Genero
     correo: EmailStr
-    imagen_url: Annotated[str, Field(max_length=300)] | None = None
-
-    @field_validator("fecha_nacimiento")
-    @classmethod
-    def _no_futura(cls, v: date) -> date:
-        if v >= date.today():
-            raise ValueError("La fecha de nacimiento debe ser anterior a hoy.")
-        return v
-
-    @field_validator("imagen_url")
-    @classmethod
-    def _vacia_es_nula(cls, v: str | None) -> str | None:
-        return v or None
+    imagen_url: ImagenUrl = None
 
 
 class PerfilNuevo(DatosPerfilEditables):
     documento: Documento
     tipo_documento: TipoDocumento
+
+    @model_validator(mode="after")
+    def _documento_segun_tipo(self):
+        if self.tipo_documento == "CEDULA" and not re.fullmatch(r"[0-9]{6,10}", self.documento):
+            raise ValueError("documento:La cédula debe tener entre 6 y 10 dígitos, sin letras.")
+        if self.tipo_documento == "PASAPORTE" and len(self.documento) < 5:
+            raise ValueError("documento:El pasaporte debe tener al menos 5 caracteres.")
+        return self
 
 
 class RegistroCliente(PerfilNuevo):
@@ -138,7 +208,9 @@ class CiudadCorta(BaseModel):
     pais: str
 
 
-Dinero = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
+# Tope razonable para una tarifa en pesos: evita valores absurdos como 999.999.999.999.
+TARIFA_MAXIMA = Decimal("50000000")
+Dinero = Annotated[Decimal, Field(gt=0, le=TARIFA_MAXIMA, max_digits=14, decimal_places=2)]
 
 
 class VueloNuevo(_Entrada):
@@ -148,7 +220,7 @@ class VueloNuevo(_Entrada):
     hora_salida: time
     tarifa_primera: Dinero
     tarifa_economica: Dinero
-    imagen_url: Annotated[str, Field(max_length=300)] | None = None
+    imagen_url: ImagenUrl = None
 
 
 class VueloEdicion(_Entrada):
@@ -160,7 +232,7 @@ class VueloEdicion(_Entrada):
     hora_salida: time | None = None
     tarifa_primera: Dinero | None = None
     tarifa_economica: Dinero | None = None
-    imagen_url: Annotated[str, Field(max_length=300)] | None = None
+    imagen_url: ImagenUrl = None
 
 
 class TarifasSalida(BaseModel):
@@ -239,21 +311,14 @@ class PasajeroEntrada(_Entrada):
     """RF-16: datos de cada viajero."""
 
     documento: Documento
-    nombres: _texto(80)
-    apellidos: _texto(80)
-    fecha_nacimiento: date
+    nombres: NombrePersona
+    apellidos: NombrePersona
+    fecha_nacimiento: Nacimiento
     genero: Genero
     telefono: Telefono
     correo: EmailStr
-    nombre_contacto: _texto(120)
+    nombre_contacto: Annotated[str, Field(min_length=2, max_length=120), AfterValidator(_nombre_persona)]
     telefono_contacto: Telefono
-
-    @field_validator("fecha_nacimiento")
-    @classmethod
-    def _no_futura(cls, v: date) -> date:
-        if v >= date.today():
-            raise ValueError("La fecha de nacimiento debe ser anterior a hoy.")
-        return v
 
 
 class ReservaNueva(_Entrada):
@@ -361,7 +426,7 @@ class PagoSalida(BaseModel):
 class TarjetaNueva(_Entrada):
     tipo: Literal["CREDITO", "DEBITO"]
     franquicia: Literal["VISA", "MASTERCARD", "AMERICAN EXPRESS", "DINERS"]
-    titular: _texto(120)
+    titular: Annotated[str, Field(min_length=2, max_length=120), AfterValidator(_nombre_persona)]
     numero: Annotated[str, Field(min_length=13, max_length=23)]
     vencimiento: Annotated[str, Field(pattern=r"^(0[1-9]|1[0-2])/[0-9]{2}$")]
 
@@ -388,6 +453,8 @@ class TarjetaNueva(_Entrada):
         hoy = date.today()
         if (anio, mes) < (hoy.year, hoy.month):
             raise ValueError("La tarjeta está vencida.")
+        if anio > hoy.year + 20:
+            raise ValueError("La fecha de vencimiento no es válida.")
         return v
 
 
@@ -420,7 +487,7 @@ class MonederoSalida(BaseModel):
 
 
 class AjusteSaldo(_Entrada):
-    saldo: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+    saldo: Annotated[Decimal, Field(ge=0, le=Decimal("100000000"), max_digits=14, decimal_places=2)]
 
 
 # --- Iteración 3 -----------------------------------------------------------------------

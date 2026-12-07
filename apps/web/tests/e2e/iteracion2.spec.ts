@@ -8,7 +8,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 const API = "http://localhost:8000";
 const ROOT_PASSWORD = process.env.E2E_ROOT_PASSWORD ?? "root-e2e";
 const sufijo = Date.now().toString().slice(-7);
-const cliente = { usuario: `compra${sufijo}`, clave: "clave-cliente", documento: `CP${sufijo}` };
+const cliente = { usuario: `compra${sufijo}`, clave: "clave-cliente", documento: `20${sufijo}` };
 let ida = "";
 let regreso = "";
 

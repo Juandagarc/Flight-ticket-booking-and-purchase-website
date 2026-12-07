@@ -1,3 +1,5 @@
+import { fechaColombia } from "@/lib/fechas";
+import { LUGARES_NACIMIENTO } from "@/lib/lugares";
 import type { Perfil } from "@/lib/tipos";
 
 import { Campo, Seleccion } from "./ui";
@@ -28,7 +30,7 @@ export function CamposPerfil({
             nombre="documento"
             defaultValue={v("documento")}
             error={campos.documento}
-            ayuda="Solo letras y números, sin puntos ni espacios."
+            ayuda="Cédula: solo números. Pasaporte: letras y números. Sin puntos ni espacios."
             required
           />
         </div>
@@ -42,11 +44,29 @@ export function CamposPerfil({
           etiqueta="Fecha de nacimiento"
           nombre="fecha_nacimiento"
           type="date"
+          min={fechaColombia({ anios: -120 })}
+          max={fechaColombia({ anios: -18 })}
           defaultValue={v("fecha_nacimiento")}
           error={campos.fecha_nacimiento}
+          ayuda="Debes ser mayor de edad."
           required
         />
-        <Campo etiqueta="Lugar de nacimiento" nombre="lugar_nacimiento" defaultValue={v("lugar_nacimiento")} error={campos.lugar_nacimiento} required />
+        <Campo
+          etiqueta="Lugar de nacimiento"
+          nombre="lugar_nacimiento"
+          list="lugares-nacimiento"
+          placeholder="Municipio o país"
+          autoComplete="off"
+          defaultValue={v("lugar_nacimiento")}
+          error={campos.lugar_nacimiento}
+          ayuda="Escribe y elige de la lista."
+          required
+        />
+        <datalist id="lugares-nacimiento">
+          {LUGARES_NACIMIENTO.map((lugar) => (
+            <option key={lugar} value={lugar} />
+          ))}
+        </datalist>
         <Seleccion etiqueta="Género" nombre="genero" defaultValue={v("genero") ?? ""} error={campos.genero}>
           <option value="" disabled>
             Selecciona…

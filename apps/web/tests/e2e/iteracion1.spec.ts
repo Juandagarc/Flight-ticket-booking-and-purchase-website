@@ -9,7 +9,7 @@ const sufijo = Date.now().toString().slice(-7);
 const ROOT_PASSWORD = process.env.E2E_ROOT_PASSWORD ?? "root-e2e";
 const admin = { usuario: `admin${sufijo}`, clave: "inicial-admin" };
 const cliente = {
-  documento: `CC${sufijo}`,
+  documento: `10${sufijo}`,
   usuario: `cliente${sufijo}`,
   clave: "clave-cliente",
   correo: `cliente${sufijo}@example.com`,
@@ -152,7 +152,7 @@ test.describe.serial("Iteración 1", () => {
       await page.getByLabel("Nombres").fill("Laura");
       await page.getByLabel("Apellidos").fill("Gómez");
       await page.getByLabel("Fecha de nacimiento").fill("1998-06-20");
-      await page.getByLabel("Lugar de nacimiento").fill("Armenia");
+      await page.getByLabel("Lugar de nacimiento").fill("Armenia, Quindío");
       await page.getByLabel("Género").selectOption("FEMENINO");
       await page.getByLabel("Dirección de facturación").fill("Calle 10 # 5-20");
       await page.getByLabel("Correo electrónico").fill(cliente.correo);
@@ -205,7 +205,7 @@ test.describe.serial("Iteración 1", () => {
     await expect(page.locator("#apellidos-error")).toBeVisible();
 
     await page.getByLabel("Apellidos").fill("Gómez Restrepo");
-    await page.getByLabel("Lugar de nacimiento").fill("Pereira");
+    await page.getByLabel("Lugar de nacimiento").fill("Pereira, Risaralda");
     await page.getByRole("button", { name: "Guardar cambios" }).click();
     await expect(page.getByRole("status").first()).toContainText("Tus datos quedaron guardados");
 
@@ -213,7 +213,7 @@ test.describe.serial("Iteración 1", () => {
     await iniciarSesion(page, cliente.usuario, cliente.clave);
     await page.goto("/perfil");
     await expect(page.getByLabel("Apellidos")).toHaveValue("Gómez Restrepo");
-    await expect(page.getByLabel("Lugar de nacimiento")).toHaveValue("Pereira");
+    await expect(page.getByLabel("Lugar de nacimiento")).toHaveValue("Pereira, Risaralda");
   });
 
   test("HU-004 · cambio de contraseña: solo la nueva permite ingresar", async ({ page }) => {
@@ -248,11 +248,11 @@ test.describe.serial("Iteración 1", () => {
     await iniciarSesion(page, admin.usuario, admin.clave);
     await page.goto("/perfil");
     await expect(page.getByRole("heading", { name: "Completa tu registro" })).toBeVisible();
-    await page.getByLabel("Número de documento").fill(`AD${sufijo}`);
+    await page.getByLabel("Número de documento").fill(`40${sufijo}`);
     await page.getByLabel("Nombres").fill("Andrés");
     await page.getByLabel("Apellidos").fill("Ríos");
     await page.getByLabel("Fecha de nacimiento").fill("1990-01-15");
-    await page.getByLabel("Lugar de nacimiento").fill("Cali");
+    await page.getByLabel("Lugar de nacimiento").fill("Cali, Valle del Cauca");
     await page.getByLabel("Género").selectOption("MASCULINO");
     await page.getByLabel("Dirección de facturación").fill("Av. 30 de Agosto");
     await page.getByLabel("Correo electrónico").fill(`admin${sufijo}@example.com`);
